@@ -1,0 +1,316 @@
+%===============================================================================
+% Artigo no modelo oficial do Congresso Brasileiro de Automática (CBA 2026 / SBA)
+% Disciplina: Robótica (CSI207) - Universidade Federal de Ouro Preto (UFOP)
+% Prof. Dr. André Luiz Carvalho Ottoni (DECSI)
+% Limite máximo: 6 páginas
+%===============================================================================
+\documentclass[a4paper]{ifacconf}
+
+\usepackage{graphicx,amsmath,amssymb,url}
+\usepackage[round]{natbib}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{xcolor}
+
+% ===============================================================
+% Idioma do manuscrito: Português (\def\portugues{1})
+% ===============================================================
+\def\portugues{1}
+
+\ifx\portugues\undefined
+  \def\portugues{0}
+\fi
+
+\if\portugues0
+  \usepackage[english]{babel}
+\else
+  \usepackage[spanish,brazil,english]{babel}
+\fi
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{ae}
+
+% ===============================================================
+% Macro auxiliar para destacar trechos pendentes até a conclusão
+% do protótipo físico, treino final da IA e gravação do vídeo.
+% Antes da versão final, substitua cada \pendente{...} pelo dado real.
+% ===============================================================
+\newcommand{\pendente}[1]{\textcolor{red!75!black}{\textbf{[PENDENTE: #1]}}}
+
+\begin{document}
+
+\selectlanguage{brazil}
+
+\begin{frontmatter}
+
+\title{Robô Móvel de Baixo Custo com Visão Computacional para Detecção de Buracos em Pavimentos de Câmpus Universitários\thanksref{footnoteinfo}}
+
+\thanks[footnoteinfo]{Trabalho desenvolvido na disciplina de Robótica (CSI207), Departamento de Computação e Sistemas (DECSI), Universidade Federal de Ouro Preto (UFOP).}
+
+% Substitua os demais campos pelos nomes completos e e-mails dos integrantes do grupo
+\author[UFOP]{Mateus de Oliveira Silveira}
+\author[UFOP]{\pendente{Integrante 2}}
+\author[UFOP]{\pendente{Integrante 3}}
+\author[UFOP]{\pendente{Integrante 4}}
+
+\address[UFOP]{Departamento de Computação e Sistemas (DECSI), Instituto de Ciências Exatas e Aplicadas (ICEA), Universidade Federal de Ouro Preto (UFOP), João Monlevade, MG, Brasil (e-mails: \pendente{mateus; email2; email3; email4}@aluno.ufop.edu.br).}
+
+\selectlanguage{english}
+\renewcommand{\abstractname}{{\bf Abstract:~}}
+\begin{abstract}
+Pavement deterioration in university campuses, especially the formation of potholes in internal roads, parking lots, and walkways, creates safety risks and increases maintenance expenses. In these spaces, inspection is usually performed manually because instrumented road survey vehicles are expensive and impractical for narrow campus areas. This work aims to develop a low-cost teleoperated mobile robot integrated with computer vision for real-time pothole detection in college pavements. The system uses a three-tier architecture: an ESP32-WROVER-DEV with an OV2640 camera and an H-bridge motor driver, a Python/FastAPI base station running YOLO inference via ONNX Runtime, and a Web interface for control and monitoring. The methodology covers component selection, simulation-mode testing, isolated power supply with a 500~ms failsafe, and a dataset curation pipeline using Laplacian-variance blur filtering and HSV deduplication. Automated software tests reached a 100\% pass rate (7/7), and pilot campus video curation selected 67 sharp frames; \pendente{1 frase em inglês com mAP@50, precisão, revocação, FPS e latência reais}. These results show that separating embedded video capture from remote inference enables a simple, safe, and affordable robot for campus pavement inspection.
+
+\vskip 1mm% não altere esse espaçamento
+\selectlanguage{brazil}
+{\noindent \bf Resumo}: A deterioração do pavimento em câmpus universitários, especialmente o surgimento de buracos em vias internas, estacionamentos e áreas de circulação, gera riscos de acidentes e aumenta os custos de manutenção. Nesses locais, a vistoria costuma ser feita manualmente, pois veículos instrumentados de inspeção viária são caros e pouco práticos para espaços reduzidos de faculdades. Este trabalho tem como objetivo desenvolver um robô móvel teleoperado de baixo custo com visão computacional para detectar buracos em pavimentos de faculdade em tempo real. A solução usa uma arquitetura em três camadas: ESP32-WROVER-DEV com câmera OV2640 e ponte H, estação base em Python/FastAPI executando inferência YOLO via ONNX Runtime e uma interface Web de controle e monitoramento. A metodologia envolve seleção de materiais, testes em modo de simulação, projeto eletrônico com alimentação isolada e \emph{failsafe} de 500~ms, além de um \emph{pipeline} de preparo do conjunto de dados com filtro anti-borramento Laplaciano e deduplicação por histograma HSV. Na verificação do \emph{software}, os sete testes automatizados foram aprovados (100\%) e a coleta piloto no pavimento selecionou 67 quadros nítidos; \pendente{1 frase com mAP@50, precisão, revocação, FPS e latência reais}. Desse modo, foi possível verificar que separar a captura embarcada da inferência remota torna viável um robô acessível e seguro para inspecionar buracos em pavimentos universitários.
+\end{abstract}
+
+\selectlanguage{english}
+
+\begin{keyword}
+Mobile Robotics; Campus Pavement Inspection; Pothole Detection; Computer Vision; ESP32; YOLO; Teleoperation.
+
+\vskip 1mm% não altere esse espaçamento
+\selectlanguage{brazil}
+{\noindent\it Palavras-chaves:} Robótica Móvel; Inspeção de Pavimentos; Detecção de Buracos; Câmpus Universitário; Visão Computacional; ESP32; YOLO.
+\end{keyword}
+
+\selectlanguage{brazil}
+
+\end{frontmatter}
+
+%===============================================================================
+\section{Introdução}
+%===============================================================================
+
+% Parágrafo 1: Contextualização / Desafios (foco em pavimento de faculdade)
+A conservação de pavimentos é um problema recorrente tanto na malha viária do país quanto em ambientes internos de instituições de ensino. No panorama nacional, o levantamento da Confederação Nacional do Transporte em 114.197~km de rodovias pavimentadas apontou 43,0\% da malha em estado regular e 19,1\% em estado ruim ou péssimo, com 64,4\% dos trechos públicos apresentando falhas no pavimento e elevando em média 31,2\% os custos operacionais \citep{cnt2025}. Esse mesmo cenário de desgaste se repete em escala local nas vias internas, estacionamentos, rampas e pátios de faculdades e câmpus universitários, onde o tráfego diário e a ação da chuva aceleram a abertura de buracos. Nesses locais, a inspeção costuma depender de vistorias visuais manuais, que são lentas e sujeitas a falhas humanas, pois veículos comerciais com perfilômetros a \emph{laser} têm custo muito alto e não se adaptam bem a espaços estreitos de um câmpus \citep{koch2015, kim2022}.
+
+% Parágrafo 2: Trabalhos Relacionados
+Para automatizar a detecção de buracos, a literatura passou de métodos clássicos de processamento de imagem para redes neurais profundas e plataformas robóticas móveis. Em um dos trabalhos pioneiros, \cite{koch2011} usaram segmentação de sombras, aproximação elíptica e textura para localizar buracos em asfalto, porém o método se mostrou sensível a mudanças de iluminação e sombras. Já com o avanço de detectores de estágio único da família YOLO \citep{redmon2016}, estudos como \cite{maeda2018} e a base multinacional RDD2022 \citep{arya2024} mostraram que é possível detectar defeitos em tempo real usando câmeras comuns, enquanto \cite{dhiman2020} e a revisão de \cite{kim2022} destacaram a maior precisão do aprendizado profundo em relação a métodos baseados apenas em vibração ou limiarização. No Brasil, \cite{batista2025} testaram o modelo leve YOLOv8n em vias urbanas reais, e \cite{tang2026} propuseram ajustes no YOLOv8 voltados a dispositivos com baixo poder computacional. No lado da robótica terrestre, \cite{mei2022} construíram o veículo terrestre não tripulado (UGV) ROADS para inspeção de pavimentos betuminosos; porém, protótipos desse tipo ainda usam sensores e eletrônica caros, deixando espaço para plataformas compactas e baratas pensadas para o pavimento de faculdades.
+
+% Parágrafo 3: Objetivos / Contribuições (Diferenciais)
+Sendo assim, o objetivo deste trabalho é projetar, montar e testar um robô móvel terrestre de baixo custo focado exclusivamente na detecção de buracos em pavimentos de câmpus universitários. Os principais diferenciais da proposta são: (i) uma arquitetura distribuída em três camadas que separa a captura de vídeo e o controle dos motores na ESP32-WROVER-DEV (com câmera OV2640) da inferência neural em um \emph{notebook} via ONNX Runtime, pois rodar a rede diretamente no microcontrolador reduziria o vídeo para 1 ou 2~FPS; (ii) alimentação elétrica separada e mecanismo de \emph{failsafe} de 500~ms no \emph{firmware}, evitando reinicializações por queda de tensão (\emph{brownout}) e garantindo parada automática em caso de perda do Wi-Fi; (iii) um modo de simulação completo no \emph{backend} e na interface Web com testes automatizados, permitindo desenvolver \emph{hardware}, \emph{firmware} e IA em paralelo; e (iv) um \emph{pipeline} de curadoria de imagens coletadas no próprio pavimento da faculdade, com filtro anti-borramento Laplaciano e deduplicação por histograma HSV.
+
+% Parágrafo 4: Estrutura do Artigo
+O artigo está dividido da seguinte forma: a Seção~2 apresenta a fundamentação teórica sobre locomoção diferencial, PWM, redes YOLO, métrica de nitidez e comunicação via MJPEG e WebSocket. A Seção~3 explica a metodologia em seis etapas, da escolha dos componentes ao protocolo de testes. A Seção~4 traz os resultados preliminares e experimentais, junto com o endereço do vídeo de demonstração. Por fim, a Seção~5 apresenta as conclusões e os trabalhos futuros.
+
+%===============================================================================
+\section{Fundamentação Teórica}
+%===============================================================================
+
+\subsection{Locomoção Diferencial e Acionamento por PWM}
+
+A tração diferencial é muito usada em robôs móveis de inspeção pela simplicidade mecânica e por permitir curvas fechadas e giros no próprio eixo, característica importante em corredores e estacionamentos de faculdade \citep{siegwart2011}. Nesse modelo, as velocidades tangenciais das rodas esquerda ($v_L$) e direita ($v_R$), separadas pela distância $L$, definem a velocidade linear ($v$) e a velocidade angular ($\omega$) do robô:
+\begin{equation}
+  v = \frac{v_R + v_L}{2}, \qquad \omega = \frac{v_R - v_L}{L}.
+  \label{eq:cinematica}
+\end{equation}
+Na teleoperação, os comandos de avanço ($u_{\text{lin}}$) e giro ($u_{\text{ang}}$) são combinados e limitados à faixa de 8~bits aceita pelos atuadores:
+\begin{equation}
+  \begin{aligned}
+    u_L &= \mathrm{sat}_{[-255,255]}(u_{\text{lin}} + u_{\text{ang}}), \\
+    u_R &= \mathrm{sat}_{[-255,255]}(u_{\text{lin}} - u_{\text{ang}}).
+  \end{aligned}
+  \label{eq:mixagem}
+\end{equation}
+
+Para controlar a velocidade de motores de corrente contínua (CC) com pinos digitais, usa-se Modulação por Largura de Pulso (\emph{Pulse Width Modulation}, PWM) ligada a uma ponte H. O ciclo de trabalho (\emph{duty cycle}) $D \in [0, 1]$ (0 a 255) define a tensão média entregue ao motor, $V_{\text{méd}} = D \cdot V_{\text{cc}}$, enquanto dois pinos lógicos controlam o sentido de giro. A ESP32-WROVER conta com periféricos dedicados para PWM (\texttt{LEDC}) e memória PSRAM externa, necessária para armazenar os quadros da câmera OV2640 \citep{espressif2023}.
+
+\subsection{Detecção de Buracos com YOLO e Filtro de Nitidez}
+
+A família YOLO (\emph{You Only Look Once}) trata a detecção de objetos como uma única etapa de regressão sobre a imagem, entregando taxas de quadros por segundo (\emph{Frames Per Second}, FPS) adequadas para operação em tempo real \citep{redmon2016}. Modelos compactos como YOLOv8n e YOLO11n possuem arquitetura leve e podem ser exportados para o padrão ONNX (\emph{Open Neural Network Exchange}), o que permite rodar a inferência de forma rápida em CPU usando ONNX Runtime \citep{batista2025, tang2026}.
+
+Para avaliar o detector na classe única \texttt{buraco}, mede-se primeiro a sobreposição entre a caixa predita ($B_p$) e a caixa anotada ($B_g$) pela Interseção sobre União (\emph{Intersection over Union}, IoU):
+\begin{equation}
+  \mathrm{IoU}(B_p, B_g) = \frac{|B_p \cap B_g|}{|B_p \cup B_g|}.
+  \label{eq:iou}
+\end{equation}
+Com base nos verdadeiros positivos ($VP$), falsos positivos ($FP$) e falsos negativos ($FN$) acima de um limiar de IoU (em geral $0{,}50$), obtêm-se a Precisão ($P$), a Revocação ($R$) e o escore $F_1$:
+\begin{equation}
+  P = \frac{VP}{VP + FP}, \quad
+  R = \frac{VP}{VP + FN}, \quad
+  F_1 = \frac{2 P R}{P + R}.
+  \label{eq:metricas}
+\end{equation}
+A área sob a curva Precisão-Revocação para $\mathrm{IoU}=0{,}50$ define a métrica $\mathrm{mAP@50}$, usada como referência nos principais trabalhos de inspeção de pavimentos \citep{arya2024}.
+
+Como o robô se movimenta sobre piso irregular, vibrações geram borramento (\emph{motion blur}) que prejudica o treino da rede. Para resolver esse problema, é possível calcular a variância do operador Laplaciano sobre a imagem em escala de cinza $I$ \citep{pechpacheco2000}:
+\begin{equation}
+  \sigma^2_{\text{Lap}}(I) = \mathrm{Var}\!\left(\nabla^2 I\right).
+  \label{eq:laplaciano}
+\end{equation}
+Valores baixos de $\sigma^2_{\text{Lap}}$ indicam poucas bordas nítidas na imagem, permitindo descartar automaticamente quadros tremidos.
+
+\subsection{Transmissão MJPEG e Controle via WebSocket}
+
+O sistema precisa manter dois fluxos independentes ao mesmo tempo: vídeo contínuo da câmera e comandos de movimento com baixa latência. Para o vídeo, usa-se HTTP \emph{Motion JPEG} (MJPEG) com o formato \texttt{multipart/x-mixed-replace}, enviando os quadros já comprimidos em JPEG pela OV2640 sem sobrecarregar a ESP32. Já para o controle dos motores, o protocolo WebSocket \citep{fette2011} abre uma conexão TCP persistente e \emph{full-duplex} após um único \emph{handshake} HTTP, evitando o atraso de múltiplas requisições REST e facilitando o envio contínuo de pacotes de verificação (\emph{heartbeat}) para o \emph{failsafe}.
+
+%===============================================================================
+\section{Metodologia}
+%===============================================================================
+
+O projeto foi dividido em seis etapas principais, resumidas no diagrama de blocos da Fig.~\ref{fig:etapas}. Essa organização permitiu que o grupo trabalhasse em paralelo nas frentes de \emph{hardware}, \emph{firmware}, \emph{software} e IA, mantendo a integração garantida por contratos fixos de rede (MJPEG na porta 81 e WebSocket na porta 82).
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=0.84\textwidth]{figuras/fig1_etapas_metodologia.pdf}
+  \caption{Diagrama de blocos representando as seis etapas metodológicas do desenvolvimento do robô de inspeção de pavimentos.}
+  \label{fig:etapas}
+\end{figure*}
+
+\subsection{Seleção de Materiais (Hardware e Software)}
+
+Os materiais foram escolhidos buscando baixo custo, facilidade de montagem e desempenho em tempo real. A Fig.~\ref{fig:arquitetura} mostra a arquitetura distribuída em três camadas, e a Tabela~\ref{tab:materiais} lista os componentes de \emph{hardware} e \emph{software} adotados.
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=0.88\textwidth]{figuras/fig2_arquitetura_sistema.pdf}
+  \caption{Arquitetura distribuída do sistema em três camadas, evidenciando o fluxo de vídeo/inferência (azul) e o fluxo de controle teleoperado com segurança (vermelho).}
+  \label{fig:arquitetura}
+\end{figure*}
+
+Em vez de sobrecarregar a ESP32-WROVER-DEV com a rede neural, o microcontrolador funciona apenas como ponto de acesso Wi-Fi (\emph{SoftAP} \texttt{RoverPavimento}, IP \texttt{192.168.4.1}) entregando o vídeo MJPEG na porta~81 e escutando os comandos de velocidade via WebSocket na porta~82. Já o \emph{notebook} conectado à rede do carrinho atua como estação base, executando a inferência ONNX e servindo a interface Web ao operador.
+
+\begin{table}[t]
+  \centering
+  \caption{Componentes de hardware e software do protótipo.}
+  \label{tab:materiais}
+  \scriptsize
+  \begin{tabular}{@{}p{2.05cm}p{5.85cm}@{}}
+    \toprule
+    \textbf{Categoria} & \textbf{Componente / Tecnologia} \\
+    \midrule
+    Microcontrolador & ESP32-WROVER-DEV (Wi-Fi, PSRAM) \\
+    Sensor de Visão  & Câmera OV2640 (QVGA $320\times 240$) \\
+    Driver de Motor  & Ponte H \pendente{L298N / TB6612FNG / DRV8833} \\
+    Atuadores        & \pendente{Qtd. e modelo dos motores DC} \\
+    Chassi           & \pendente{Tipo/material (2WD ou 4WD)} \\
+    Alimentação      & Isolada: \pendente{bateria motores} + 5~V (ESP32) \\
+    Firmware         & C++/Arduino (PlatformIO), \texttt{WebSocketsServer} \\
+    Estação Base     & Python 3.12, FastAPI, OpenCV, ONNX Runtime \\
+    Interface Web    & HTML5, CSS3, JavaScript (MJPEG + WebSocket) \\
+    Treino de IA     & Google Colab (GPU), Ultralytics YOLO (\texttt{.onnx}) \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\subsection{Simulação}
+
+Para testar o \emph{backend} e a interface sem depender do robô montado, foi criado um modo de simulação (\texttt{mock\_mode=true}) no servidor FastAPI. Nesse modo, a classe \texttt{VideoStreamManager} gera quadros QVGA sintéticos a cerca de 30~FPS em \emph{thread} separada, enquanto a classe \texttt{RoverBridge} faz a ponte de controle, limita os valores entre $-255$ e $255$ e imprime os comandos recebidos em \texttt{/ws/control}.
+
+Pela interface Web, o operador dirige o carrinho com as teclas \texttt{W/A/S/D} ou botões na tela, convertendo avanço e giro em sinais diferenciais conforme (\ref{eq:cinematica}) e (\ref{eq:mixagem}). A tela também oferece ajuste de velocidade, parada de emergência pela tecla \texttt{Espaço} (ou ao perder foco da janela) e captura de fotos avulsas (\texttt{F}) ou contínuas a 3~imagens/s (\texttt{C}) via \texttt{POST /api/capture}. Um laço de \emph{heartbeat} reenvia comandos a cada 150~ms para manter o \emph{failsafe} ativo. Além disso, foram escritos sete testes automatizados com \texttt{pytest} cobrindo carregamento de variáveis de ambiente, reconexão automática do fluxo MJPEG com \emph{buffer} unitário (\texttt{BUFFERSIZE=1}), reconexão do WebSocket persistente, encerramento limpo do vídeo e gravação de imagens.
+
+\subsection{Projeto Eletrônico}
+
+Na definição das ligações elétricas, evitou-se conflito com os pinos da câmera OV2640, da PSRAM (\texttt{GPIO 16} e \texttt{17}), da memória Flash (\texttt{GPIO 6} a \texttt{11}), da serial USB (\texttt{GPIO 1} e \texttt{3}), dos pinos apenas de entrada (\texttt{GPIO 34} a \texttt{39}) e do pino de boot \texttt{GPIO 12}. A Tabela~\ref{tab:pinagem} mostra a pinagem configurada no \emph{firmware} para ponte H de 6~pinos.
+
+\begin{table}[t]
+  \centering
+  \caption{Mapeamento de pinos entre ESP32-WROVER-DEV e ponte H.}
+  \label{tab:pinagem}
+  \scriptsize
+  \begin{tabular}{@{}lll@{}}
+    \toprule
+    \textbf{Sinal Ponte H} & \textbf{GPIO ESP32} & \textbf{Função} \\
+    \midrule
+    \texttt{ENA} & \texttt{GPIO 32} & PWM Motor Esquerdo (canal 4) \\
+    \texttt{IN1} & \texttt{GPIO 33} & Sentido Esquerdo A \\
+    \texttt{IN2} & \texttt{GPIO 14} & Sentido Esquerdo B \\
+    \texttt{ENB} & \texttt{GPIO 13} & PWM Motor Direito (canal 6) \\
+    \texttt{IN3} & \texttt{GPIO 15} & Sentido Direito A \\
+    \texttt{IN4} & \texttt{GPIO 2}  & Sentido Direito B \\
+    \texttt{GND} & \texttt{GND}     & Referência comum isolada \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+Os sinais PWM operam em 2~kHz (8~bits) nos canais \texttt{LEDC} 4 a 7, evitando conflito com o canal e o temporizador~0 usados pela câmera. A alimentação dos motores fica separada da fonte de 5~V da ESP32, unindo apenas o \texttt{GND}, pois picos de corrente na partida dos motores poderiam derrubar a tensão e reiniciar o microcontrolador. Como camada de segurança, o \emph{firmware} desliga automaticamente os motores se ficar mais de 500~ms sem receber um JSON válido ou se o cliente WebSocket se desconectar.
+
+\subsection{Montagem}
+
+O robô é montado sobre um chassi diferencial que acomoda a ESP32-WROVER-DEV, a ponte H e as baterias de forma equilibrada. A câmera OV2640 fica fixada em um suporte rígido na dianteira, inclinado entre $30^\circ$ e $45^\circ$ para o chão, permitindo enquadrar o pavimento à frente das rodas com boa nitidez em resolução QVGA ($320\times 240$). \pendente{Inserir dimensões externas (cm), massa total (g) e material do suporte após montagem final.}
+
+\subsection{Cenário do Câmpus e Pipeline de Dataset}
+
+Como o objetivo é detectar buracos no pavimento da própria faculdade, criou-se um \emph{pipeline} em Python (Google Colab integrado ao Google Drive) para montar o conjunto de dados a partir de vídeos gravados no piso do câmpus. O script extrai quadros a $3{,}0$~FPS e aplica dois filtros em sequência:
+\begin{enumerate}
+  \item \emph{Filtro anti-borramento:} redimensiona o quadro para largura de 320~px e aplica (\ref{eq:laplaciano}), descartando imagens com $\sigma^2_{\text{Lap}} < \tau_{\text{blur}} = 35{,}0$;
+  \item \emph{Deduplicação temporal:} gera o histograma 3D no espaço HSV ($16\times 16\times 16$ compartimentos) normalizado e descarta quadros com correlação acima de $\tau_{\text{sim}} = 0{,}96$ em relação ao último quadro salvo, evitando fotos repetidas quando o carrinho anda devagar ou para.
+\end{enumerate}
+
+Os quadros aprovados ficam registrados no arquivo \texttt{controle\_dataset.csv} e seguem para anotação na classe única \texttt{buraco}. Em seguida, treina-se um modelo leve YOLO (YOLOv8n/YOLO11n, entrada $320\times 320$~px), exportado para \texttt{.onnx}. \pendente{Descrever o trecho do pavimento da faculdade (ou maquete) usado nos testes, total de imagens rotuladas, divisão treino/val/teste e ferramenta de rotulagem.}
+
+\subsection{Testes}
+
+Os testes foram planejados em quatro frentes: (1) validação do \emph{software} em simulação via \texttt{pytest}; (2) medição do FPS real do vídeo MJPEG, da latência dos comandos WebSocket e da resposta do \emph{failsafe}; (3) avaliação do detector com (\ref{eq:iou})--(\ref{eq:metricas}) ($P$, $R$, $F_1$ e $\mathrm{mAP@50}$) e tempo médio de inferência ONNX em CPU; e (4) ensaio prático conduzindo o robô no pavimento da faculdade sob diferentes condições de sombra e iluminação.
+
+%===============================================================================
+\section{Resultados}
+%===============================================================================
+
+Na validação de \emph{software}, todos os sete testes automatizados com \texttt{pytest} passaram em $0{,}95$~s. Foi possível verificar o carregamento correto das configurações, a reconexão automática do fluxo MJPEG com \emph{buffer} unitário, a reutilização e recuperação da conexão WebSocket e o salvamento de quadros pela rota de captura.
+
+No \emph{pipeline} de preparo de dados, o processamento do vídeo piloto gravado no pavimento (\texttt{20261117\_165609.mp4}, $28{,}10$~s) aprovou 67 quadros úteis. Como mostra a Fig.~\ref{fig:pipeline_dataset}, a nitidez ficou entre $40{,}26$ e $243{,}43$ (média de $100{,}91$ e mediana de $83{,}83$), sempre acima do corte $\tau_{\text{blur}} = 35{,}0$. Já a correlação HSV entre quadros consecutivos variou de $0{,}1390$ a $0{,}9523$ (média de $0{,}7731$), abaixo do limite $\tau_{\text{sim}} = 0{,}96$, removendo redundâncias sem perder variedade visual.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.98\columnwidth]{figuras/fig3_pipeline_dataset.pdf}
+  \caption{Métricas reais dos 67 quadros aprovados do vídeo piloto: (a) nitidez Laplaciana e (b) correlação HSV consecutiva.}
+  \label{fig:pipeline_dataset}
+\end{figure}
+
+Os resultados consolidados do protótipo físico e do detector de buracos estão organizados na Tabela~\ref{tab:resultados}. \pendente{Preencher a Tabela~\ref{tab:resultados} e discutir os valores obtidos frente a \cite{batista2025} e \cite{tang2026}.}
+
+\begin{table}[t]
+  \centering
+  \caption{Resultados de comunicação, segurança e detecção de buracos.}
+  \label{tab:resultados}
+  \scriptsize
+  \begin{tabular}{@{}p{4.65cm}p{3.25cm}@{}}
+    \toprule
+    \textbf{Métrica Avaliada} & \textbf{Valor Obtido} \\
+    \midrule
+    Testes automatizados (\texttt{pytest}) & 7/7 aprovados ($0{,}95$~s) \\
+    Quadros do vídeo piloto ($28{,}10$~s) & 67 (nit. méd. $100{,}91$) \\
+    Total de imagens no dataset final & \pendente{XXX imagens} \\
+    Taxa real de vídeo (OV2640 $\rightarrow$ Web) & \pendente{XX,X FPS} \\
+    Inferência ONNX em CPU & \pendente{XX,X ms/quadro} \\
+    Latência média WebSocket & \pendente{XX,X ms} \\
+    Tempo de atuação do \emph{failsafe} & \pendente{$\approx$ 500 ms} \\
+    Precisão ($P$) (classe \texttt{buraco}) & \pendente{0,XX} \\
+    Revocação ($R$) (classe \texttt{buraco}) & \pendente{0,XX} \\
+    Escore $F_1$ (classe \texttt{buraco}) & \pendente{0,XX} \\
+    $\mathrm{mAP@50}$ (classe \texttt{buraco}) & \pendente{XX,X\%} \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[t]
+  \centering
+  \fbox{\parbox{0.93\columnwidth}{\centering\vspace{0.85cm}
+    \footnotesize\pendente{Inserir montagem lado a lado: (a) foto do protótipo físico no pavimento da faculdade e (b) captura da interface Web detectando um buraco em tempo real.}
+  \vspace{0.85cm}}}
+  \caption{Protótipo montado no pavimento da faculdade e detecção de buraco na interface Web.}
+  \label{fig:prototipo_deteccao}
+\end{figure}
+
+A Fig.~\ref{fig:prototipo_deteccao} apresentará o protótipo em operação no pavimento e um exemplo de detecção real. \pendente{Comentar acertos e limitações nos testes práticos (sombras, trepidação, iluminação).} O vídeo demonstrativo de até 3 minutos mostrando o funcionamento completo do trabalho está disponível no YouTube em: \pendente{https://youtu.be/INSERIR\_LINK}.
+
+%===============================================================================
+\section{Conclusão}
+%===============================================================================
+
+% Parágrafo 1: Objetivos / Contribuições
+Este trabalho apresentou o projeto de um robô móvel teleoperado de baixo custo para identificar buracos em pavimentos de câmpus universitários. A divisão em três camadas (ESP32-WROVER-DEV com câmera OV2640, estação base em FastAPI com ONNX Runtime e interface Web) resolveu a limitação de processamento do microcontrolador mantendo o sistema barato e modular, com segurança reforçada pela alimentação isolada, pelo \emph{failsafe} de 500~ms, pelo modo de simulação testado e pelo \emph{pipeline} de curadoria de imagens.
+
+% Parágrafo 2: Resultados / Discussão
+Nos ensaios realizados até o momento, foi possível validar integralmente a camada de \emph{software} pelos testes automatizados e comprovar que o \emph{pipeline} de dados filtra de forma eficaz quadros nítidos e não redundantes do pavimento. \pendente{Completar com a discussão dos resultados finais do protótipo físico no pavimento da faculdade (FPS, latência, failsafe e mAP@50/Precisão/Revocação) e principais dificuldades encontradas.}
+
+% Parágrafo 3: Trabalhos Futuros
+Como trabalhos futuros, pretende-se evoluir o robô da teleoperação para a navegação autônoma com desvio de obstáculos e cobertura sistemática das vias do câmpus. Também é possível integrar um módulo GPS para marcar automaticamente a localização dos buracos em um mapa de manutenção da faculdade, estimar o tamanho e a profundidade das falhas usando visão monocular ou sensores RGB-D e ampliar o conjunto de dados em diferentes horários e condições climáticas.
+
+\bibliography{referencias}
+
+\end{document}
