@@ -2,27 +2,32 @@
 #include "config.h"
 #include <Arduino.h>
 
-// Usa canais LEDC 4..7 (timers 2 e 3) para não conflitar com LEDC_CHANNEL_0 / TIMER_0 da câmera OV2640.
-static constexpr uint8_t PWM_CH_LEFT_A = 4;
-static constexpr uint8_t PWM_CH_LEFT_B = 5;
+// Usa canais LEDC 4..7 (timers 2 e 3) para não conflitar com LEDC_CHANNEL_0 / TIMER_0 da câmera OV7670.
+// Na ESP32-S3 existem 8 canais LEDC (0..7).
+static constexpr uint8_t PWM_CH_LEFT_A  = 4;
+static constexpr uint8_t PWM_CH_LEFT_B  = 5;
 static constexpr uint8_t PWM_CH_RIGHT_A = 6;
 static constexpr uint8_t PWM_CH_RIGHT_B = 7;
 
 static bool g_motorsActive = false;
+static int g_currentLeft = 0;
+static int g_currentRight = 0;
 
-static void pwmAttach(uint8_t pin, uint8_t channel) {
+static void pwmAttach(int pin, uint8_t channel) {
+  if (pin < 0) return;
 #if defined(ESP_ARDUINO_VERSION_MAJOR) && (ESP_ARDUINO_VERSION_MAJOR >= 3)
-  ledcAttachChannel(pin, MOTOR_PWM_FREQ_HZ, MOTOR_PWM_RES_BITS, channel);
+  ledcAttachChannel(static_cast<uint8_t>(pin), MOTOR_PWM_FREQ_HZ, MOTOR_PWM_RES_BITS, channel);
 #else
   ledcSetup(channel, MOTOR_PWM_FREQ_HZ, MOTOR_PWM_RES_BITS);
-  ledcAttachPin(pin, channel);
+  ledcAttachPin(static_cast<uint8_t>(pin), channel);
 #endif
 }
 
-static void pwmSetDuty(uint8_t pin, uint8_t channel, uint32_t duty) {
+static void pwmSetDuty(int pin, uint8_t channel, uint32_t duty) {
+  if (pin < 0) return;
 #if defined(ESP_ARDUINO_VERSION_MAJOR) && (ESP_ARDUINO_VERSION_MAJOR >= 3)
   (void)channel;
-  ledcWrite(pin, duty);
+  ledcWrite(static_cast<uint8_t>(pin), duty);
 #else
   (void)pin;
   ledcWrite(channel, duty);
@@ -62,9 +67,9 @@ void motorInit() {
 static void driveSingleSide(
     int speed,
     bool invert,
-    uint8_t pwmPin,
-    uint8_t inAPin,
-    uint8_t inBPin,
+    int pwmPin,
+    int inAPin,
+    int inBPin,
     uint8_t chA,
     uint8_t chB
 ) {
@@ -127,6 +132,8 @@ void motorSetSpeeds(int left, int right) {
       PWM_CH_RIGHT_B
   );
 
+  g_currentLeft = safeLeft;
+  g_currentRight = safeRight;
   g_motorsActive = (safeLeft != 0 || safeRight != 0);
 }
 
@@ -136,4 +143,12 @@ void motorStop() {
 
 bool motorIsActive() {
   return g_motorsActive;
+}
+
+int motorGetLeft() {
+  return g_currentLeft;
+}
+
+int motorGetRight() {
+  return g_currentRight;
 }

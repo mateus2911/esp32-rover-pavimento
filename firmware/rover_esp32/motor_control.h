@@ -7,5 +7,7 @@ void motorInit();
 void motorSetSpeeds(int left, int right);
 void motorStop();
 bool motorIsActive();
+int motorGetLeft();
+int motorGetRight();
 
 #endif // ROVER_MOTOR_CONTROL_H

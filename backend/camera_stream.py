@@ -1,4 +1,5 @@
 import threading
+import time
 import cv2
 import numpy as np
 
@@ -21,6 +22,7 @@ class VideoStreamManager:
         self._stop_event = threading.Event()
         self._thread: threading.Thread | None = None
         self._stream_connected = False
+        self._fps = 0.0
 
     @property
     def is_running(self) -> bool:
@@ -29,6 +31,10 @@ class VideoStreamManager:
     @property
     def is_connected(self) -> bool:
         return self._running and self._stream_connected
+
+    @property
+    def fps(self) -> float:
+        return self._fps
 
     def start(self) -> None:
         """Inicia a thread em background para captura ou simulação contínua."""
@@ -42,35 +48,59 @@ class VideoStreamManager:
     def stop(self) -> None:
         self._running = False
         self._stream_connected = False
+        self._fps = 0.0
         self._stop_event.set()
         if self._thread:
             self._thread.join(timeout=1.0)
 
     def _generate_simulated_frame(self, frame_count: int) -> np.ndarray:
         """
-        Gera um frame falso (QVGA 320x240 ou VGA 640x480) para testar o pipeline sem hardware.
+        Gera uma pista de asfalto sintética (QVGA 320x240) com um buraco simulado
+        para validar o streaming e o detector de IA sem hardware conectado.
         """
-        img = np.zeros((240, 320, 3), dtype=np.uint8)
-        pt1 = (0, 0)
-        pt2 = (319, 239)
-        color = (255, 255, 255)
-        thickness = 1
+        rng = np.random.default_rng(42)
+        base = rng.integers(122, 138, size=(240, 320), dtype=np.uint8)
+        img = cv2.cvtColor(base, cv2.COLOR_GRAY2BGR)
 
-        cv2.rectangle(img, pt1, pt2, color, thickness)
+        # Faixas laterais da pista
+        cv2.line(img, (24, 0), (24, 239), (180, 180, 170), 2)
+        cv2.line(img, (296, 0), (296, 239), (180, 180, 170), 2)
+
+        # Linha central tracejada em movimento
+        offset = (frame_count * 4) % 40
+        for y in range(-40 + offset, 240, 40):
+            cv2.rectangle(img, (157, max(0, y)), (163, min(239, y + 20)), (195, 195, 165), -1)
+
+        # Buraco simulado escuro e rugoso passando pela faixa de inspeção
+        pothole_y = 60 + ((frame_count * 2) % 160)
+        pothole_x = 160 + int(38 * np.sin(frame_count * 0.03))
+        if 70 <= pothole_y <= 215:
+            cv2.ellipse(img, (pothole_x, pothole_y), (34, 20), 8, 0, 360, (32, 30, 28), -1)
+            cv2.ellipse(img, (pothole_x + 3, pothole_y + 2), (24, 13), 8, 0, 360, (18, 17, 16), -1)
+            # Textura áspera interna (cascalho/borda quebrada)
+            p_rng = np.random.default_rng(100 + (frame_count % 5))
+            for _ in range(35):
+                dx = int(p_rng.integers(-26, 27))
+                dy = int(p_rng.integers(-14, 15))
+                if (dx * dx) / (30 * 30) + (dy * dy) / (17 * 17) <= 1.0:
+                    val = int(p_rng.integers(55, 115))
+                    cv2.circle(img, (pothole_x + dx, pothole_y + dy), 1, (val, val, val), -1)
+
         cv2.putText(
             img,
             f"SIMULACAO | Frame: {frame_count}",
-            (10, 30),
+            (8, 22),
             cv2.FONT_HERSHEY_SIMPLEX,
-            0.5,
-            color,
-            thickness,
+            0.48,
+            (245, 245, 245),
+            1,
+            cv2.LINE_AA,
         )
 
         return img
 
     def _open_capture(self) -> cv2.VideoCapture | None:
-        """Abre o stream MJPEG da ESP32 com buffer mínimo para reduzir latência."""
+        """Abre o stream MJPEG da ESP32-S3 com buffer mínimo para reduzir latência."""
         cap = cv2.VideoCapture(self.stream_url)
         if not cap.isOpened():
             cap.release()
@@ -83,12 +113,18 @@ class VideoStreamManager:
         frame_count = 0
         consecutive_failures = 0
         cap: cv2.VideoCapture | None = None
+        last_ts = time.monotonic()
 
         try:
             while self._running:
                 if self.simulation_mode:
                     frame = self._generate_simulated_frame(frame_count)
                     frame_count += 1
+                    now = time.monotonic()
+                    dt = now - last_ts
+                    if dt > 0:
+                        self._fps = 0.85 * self._fps + 0.15 * (1.0 / dt)
+                    last_ts = now
                     with self._lock:
                         self._latest_frame = frame.copy()
                     self._stream_connected = True
@@ -101,6 +137,7 @@ class VideoStreamManager:
                     cap = self._open_capture()
                     if cap is None:
                         self._stream_connected = False
+                        self._fps = 0.0
                         self._stop_event.wait(timeout=self.reconnect_delay)
                         continue
                     consecutive_failures = 0
@@ -113,6 +150,7 @@ class VideoStreamManager:
                         cap = None
                         consecutive_failures = 0
                         self._stream_connected = False
+                        self._fps = 0.0
                         self._stop_event.wait(timeout=self.reconnect_delay)
                     else:
                         self._stop_event.wait(timeout=0.05)
@@ -120,6 +158,11 @@ class VideoStreamManager:
 
                 consecutive_failures = 0
                 self._stream_connected = True
+                now = time.monotonic()
+                dt = now - last_ts
+                if dt > 0:
+                    self._fps = 0.8 * self._fps + 0.2 * (1.0 / dt)
+                last_ts = now
                 with self._lock:
                     self._latest_frame = frame.copy()
         finally:
