@@ -1,5 +1,6 @@
 import asyncio
 import json
+import time
 from typing import Any
 import websockets
 from websockets.protocol import State
@@ -12,16 +13,19 @@ class RoverBridge:
         self,
         simulation_mode: bool = True,
         esp32_ws_url: str = "ws://192.168.4.1:82",
-        connect_timeout: float = 0.5,
+        connect_timeout: float = 2.0,
+        reconnect_cooldown: float = 1.0,
     ):
         self.simulation_mode = simulation_mode
         self.esp32_ws_url = esp32_ws_url
         self.connect_timeout = connect_timeout
+        self.reconnect_cooldown = reconnect_cooldown
         self._last_logged: tuple[int, int] | None = None
         self._ws: Any = None
         self._ws_lock: asyncio.Lock | None = None
         self._recv_task: asyncio.Task[Any] | None = None
         self._connection_error_logged = False
+        self._last_failed_connect_ts: float = 0.0
         self._last_potholes_sent: int | None = None
         self._telemetry: dict[str, Any] = {
             "distance_cm": None,
@@ -138,17 +142,27 @@ class RoverBridge:
     async def _send_json_raw(self, payload: dict[str, Any]) -> bool:
         message = json.dumps(payload)
         async with self._get_lock():
+            if (
+                not self._is_ws_open(self._ws)
+                and self._last_failed_connect_ts > 0.0
+                and (time.monotonic() - self._last_failed_connect_ts) < self.reconnect_cooldown
+            ):
+                return False
+
             for attempt in range(2):
                 try:
                     ws = await self._ensure_connected()
                     await ws.send(message)
                     self._connection_error_logged = False
+                    self._last_failed_connect_ts = 0.0
                     return True
                 except Exception as exc:
                     await self._discard_connection()
-                    if attempt == 1 and not self._connection_error_logged:
-                        print(f"[AVISO ESP32] Falha ao enviar comando: {exc}")
-                        self._connection_error_logged = True
+                    if attempt == 1:
+                        self._last_failed_connect_ts = time.monotonic()
+                        if not self._connection_error_logged:
+                            print(f"[AVISO ESP32] Falha ao enviar comando: {exc}")
+                            self._connection_error_logged = True
         return False
 
     async def send_command(self, left: int, right: int) -> dict[str, int]:

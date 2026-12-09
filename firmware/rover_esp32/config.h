@@ -18,8 +18,9 @@
 #define WIFI_STA_PASS "SENHA_DA_SUA_REDE"
 
 // Portas dos servidores (devem bater com .env / backend/config.py)
+#define UI_HTTP_PORT     80 // http://192.168.4.1/ (painel web mobile embarcado)
 #define STREAM_HTTP_PORT 81 // http://192.168.4.1:81/stream
-#define CONTROL_WS_PORT 82  // ws://192.168.4.1:82
+#define CONTROL_WS_PORT  82 // ws://192.168.4.1:82
 
 // =============================================================================
 // 2. SEGURANÇA (FAILSAFE) E PONTE H L298N (4 PINOS — TRAÇÃO 4WD)
@@ -47,7 +48,7 @@
 #define MOTOR_RIGHT_PWM_PIN -1
 
 // Inverta para true caso algum lado gire ao contrário na montagem do chassi
-#define INVERT_LEFT_MOTOR  false
+#define INVERT_LEFT_MOTOR  true
 #define INVERT_RIGHT_MOTOR false
 
 // =============================================================================
@@ -56,19 +57,22 @@
 // IMPORTANTE: Diferente da OV2640, a OV7670 NÃO gera JPEG em hardware.
 // Capturamos em RGB565 e convertemos para JPEG em software (frame2jpg) na ESP32-S3.
 //
-// Com fios jumpers na protoboard, 10 MHz é muito mais estável do que 20 MHz
-// (evita ruído em PCLK/D0..D7 e falhas de sincronismo). Se usar fios bem curtos,
-// pode experimentar 12000000 ou 16000000.
-#define CAMERA_XCLK_FREQ_HZ 10000000
+// XCLK=6 MHz + PLL desativado (DBLV=0x0A, 1x) + CLKRC=0x00 + drive suave (COM2=0x00)
+// gera PCLK=3 MHz (limite máximo com ZERO FB-OVF nos jumpers em QVGA 320x240)
+#define CAMERA_XCLK_FREQ_HZ 6000000
 #define CAMERA_SCCB_I2C_PORT 1 // Usa I2C_NUM_1 (GPIO 39/40), deixando I2C_NUM_0 livre para o OLED
 
-// Com PSRAM: QVGA (320x240) com 2 framebuffers (~150 KB cada em PSRAM)
+// Com PSRAM: QVGA (320x240) com 1 framebuffer em PSRAM (evita overlap Wi-Fi TX + DMA)
 // Sem PSRAM: QQVGA (160x120) com 1 framebuffer (~38 KB em DRAM interna)
 #define CAMERA_FRAME_SIZE_PSRAM FRAMESIZE_QVGA
 #define CAMERA_FRAME_SIZE_DRAM  FRAMESIZE_QQVGA
 
 // Qualidade do conversor frame2jpg (escala 1..100, MAIOR = melhor qualidade)
-#define CAMERA_SW_JPEG_QUALITY 80
+// 48 mantém ótima nitidez em QVGA, acelera frame2jpg e reduz tráfego TCP para mais FPS
+#define CAMERA_SW_JPEG_QUALITY 48
+
+// Quantidade de frames descartados no boot para estabilizar AWB/AEC da OV7670
+#define CAMERA_WARMUP_FRAMES 6
 
 // Ajuste se a câmera estiver montada invertida no suporte
 #define CAMERA_VFLIP   false
@@ -83,12 +87,12 @@
 #define OLED_WIDTH      128
 #define OLED_HEIGHT     64
 #define OLED_I2C_ADDR   0x3C // Fallback automático para 0x3D se não responder
-#define OLED_REFRESH_MS 250
+#define OLED_REFRESH_MS 1000
 
 // =============================================================================
-// 5. SENSOR ULTRASSÔNICO / SONAR (1 PINO SIG)
+// 5. SENSOR ULTRASSÔNICO / SONAR (DESATIVADO POR ENQUANTO — MODO CAPTURA)
 // =============================================================================
-#define SONAR_ENABLED               1
+#define SONAR_ENABLED               0
 #define SONAR_SIG_PIN               21
 #define SONAR_READ_INTERVAL_MS      150   // Leitura a ~6.6 Hz sem travar o loop
 #define SONAR_TIMEOUT_US            15000 // ~257 cm máx (evita bloquear WebSocket)
@@ -96,7 +100,7 @@
 #define SONAR_MAX_VALID_CM          250.0f
 #define SONAR_OBSTACLE_WARN_CM      25.0f // Alerta visual no OLED e painel web
 #define SONAR_OBSTACLE_STOP_CM      15.0f // Distância para freio de segurança frontal
-#define SONAR_OBSTACLE_STOP_DEFAULT true  // Pode ser alternado em tempo real pelo painel
+#define SONAR_OBSTACLE_STOP_DEFAULT false // Desativado enquanto sonar estiver desligado
 
 // Intervalo de envio de telemetria via WebSocket para o backend Python
 #define TELEMETRY_INTERVAL_MS 250

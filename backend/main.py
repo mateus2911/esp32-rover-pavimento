@@ -22,6 +22,7 @@ CAPTURE_DIR = settings.resolved_capture_dir
 stream_manager = VideoStreamManager(
     simulation_mode=settings.mock_mode,
     stream_url=settings.esp32_stream_url,
+    rotation=settings.camera_rotation,
 )
 rover_bridge = RoverBridge(
     simulation_mode=settings.mock_mode,
@@ -89,7 +90,7 @@ def _record_detection_result(result: DetectionResult) -> None:
 
 
 def _process_frame_for_stream() -> tuple[bytes | None, DetectionResult | None]:
-    """Lê o frame bruto mais recente, executa a IA e retorna JPEG anotado."""
+    """Lê o frame bruto mais recente, executa a IA (se ativa) e retorna JPEG."""
     frame = stream_manager.get_latest_frame()
     if frame is None:
         return None, None
@@ -97,15 +98,19 @@ def _process_frame_for_stream() -> tuple[bytes | None, DetectionResult | None]:
     result = detector.detect(frame)
     _record_detection_result(result)
 
-    telemetry = rover_bridge.telemetry
-    annotated = annotate_frame(
-        frame,
-        result,
-        sonar_cm=telemetry.get("distance_cm"),
-        obstacle=bool(telemetry.get("obstacle")),
-        fps=stream_manager.fps,
-    )
-    success, buffer = cv2.imencode(".jpg", annotated)
+    if result.backend == "off":
+        output_frame = frame
+    else:
+        telemetry = rover_bridge.telemetry
+        output_frame = annotate_frame(
+            frame,
+            result,
+            sonar_cm=telemetry.get("distance_cm"),
+            obstacle=bool(telemetry.get("obstacle")),
+            fps=stream_manager.fps,
+        )
+
+    success, buffer = cv2.imencode(".jpg", output_frame)
     if not success:
         return None, result
     return buffer.tobytes(), result

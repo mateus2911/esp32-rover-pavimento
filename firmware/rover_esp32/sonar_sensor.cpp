@@ -9,6 +9,7 @@ static uint32_t g_lastValidMs = 0;
 static bool g_obstacleStopEnabled = SONAR_OBSTACLE_STOP_DEFAULT;
 static uint8_t g_closeHitStreak = 0;
 
+#if SONAR_ENABLED
 // Buffer circular de 3 amostras para filtro de mediana (remove picos de ruído)
 static float g_samples[3] = {0.0f, 0.0f, 0.0f};
 static uint8_t g_sampleCount = 0;
@@ -19,19 +20,6 @@ static float median3(float a, float b, float c) {
   if (b > c) { float t = b; b = c; c = t; }
   if (a > b) { float t = a; a = b; b = t; }
   return b;
-}
-
-void sonarInit() {
-#if SONAR_ENABLED
-  pinMode(SONAR_SIG_PIN, INPUT);
-  g_distanceCm = -1.0f;
-  g_validReading = false;
-  g_sampleCount = 0;
-  g_sampleIdx = 0;
-  g_closeHitStreak = 0;
-  g_lastReadMs = 0;
-  Serial.printf("[OK] Sonar (1 pino SIG) configurado no GPIO %d\n", SONAR_SIG_PIN);
-#endif
 }
 
 static float measureOnceCm() {
@@ -57,6 +45,22 @@ static float measureOnceCm() {
     return -1.0f;
   }
   return distCm;
+}
+#endif
+
+void sonarInit() {
+#if SONAR_ENABLED
+  pinMode(SONAR_SIG_PIN, INPUT);
+  g_distanceCm = -1.0f;
+  g_validReading = false;
+  g_sampleCount = 0;
+  g_sampleIdx = 0;
+  g_closeHitStreak = 0;
+  g_lastReadMs = 0;
+  Serial.printf("[OK] Sonar (1 pino SIG) configurado no GPIO %d\n", SONAR_SIG_PIN);
+#else
+  Serial.println("[INFO] Sonar desativado (SONAR_ENABLED=0).");
+#endif
 }
 
 void sonarUpdate() {

@@ -1,5 +1,6 @@
 #include <Arduino.h>
 #include <WiFi.h>
+#include <esp_wifi.h>
 #include <WebSocketsServer.h>
 #include <cstdio>
 #include <cstdlib>
@@ -147,6 +148,9 @@ static void onWebSocketEvent(uint8_t num, WStype_t type, uint8_t *payload, size_
       int left = 0;
       int right = 0;
       if (parseJsonIntField(msg, "left", left) && parseJsonIntField(msg, "right", right)) {
+        if (left != motorGetLeft() || right != motorGetRight()) {
+          Serial.printf("[MOTOR] L=%d R=%d\n", left, right);
+        }
         applyMotorCommand(left, right);
         g_lastCommandMs = millis();
         g_failsafeTripped = false;
@@ -191,6 +195,13 @@ static void setupWifi() {
   }
 
   WiFi.setSleep(false);
+  // Potência TX baixa (5 dBm) + beacon de 600 ms minimizam picos RF/corrente nos jumpers da OV7670
+  WiFi.setTxPower(WIFI_POWER_5dBm);
+  wifi_config_t apCfg = {};
+  if (esp_wifi_get_config(WIFI_IF_AP, &apCfg) == ESP_OK) {
+    apCfg.ap.beacon_interval = 600;
+    esp_wifi_set_config(WIFI_IF_AP, &apCfg);
+  }
   snprintf(g_ipText, sizeof(g_ipText), "%s", WiFi.softAPIP().toString().c_str());
   Serial.printf("[OK] SoftAP criado! SSID: %s | Senha: %s\n", WIFI_AP_SSID, WIFI_AP_PASS);
   Serial.printf("[OK] IP da ESP32-S3: %s\n", g_ipText);
@@ -250,11 +261,19 @@ void setup() {
   g_lastCommandMs = millis();
 
   Serial.printf("[OK] WebSocket de motores/telemetria ativo na porta %d\n", CONTROL_WS_PORT);
-  Serial.printf("[INFO] Stream MJPEG: http://%s:%d/stream\n", g_ipText, STREAM_HTTP_PORT);
-  Serial.printf("[INFO] Status JSON:  http://%s:%d/status\n", g_ipText, STREAM_HTTP_PORT);
+  Serial.printf("[INFO] Painel Mobile: http://%s/\n", g_ipText);
+  Serial.printf("[INFO] Stream MJPEG:  http://%s:%d/stream\n", g_ipText, STREAM_HTTP_PORT);
+  Serial.printf("[INFO] Status JSON:   http://%s:%d/status\n", g_ipText, STREAM_HTTP_PORT);
 }
 
 void loop() {
+  while (Serial.available() > 0) {
+    char cmd = static_cast<char>(Serial.read());
+    if (cmd != '\r' && cmd != '\n') {
+      cameraHandleSerialCommand(cmd);
+    }
+  }
+
   g_webSocket.loop();
   sonarUpdate();
 
@@ -276,7 +295,7 @@ void loop() {
   OledStatus st = {
       .ipText = g_ipText,
       .cameraOk = cameraIsReady(),
-      .wsClients = g_webSocket.connectedClients(),
+      .wsClients = static_cast<uint8_t>(g_webSocket.connectedClients()),
       .leftPwm = motorGetLeft(),
       .rightPwm = motorGetRight(),
       .sonarCm = sonarGetDistanceCm(),

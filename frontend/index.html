@@ -10,11 +10,11 @@
   <header>
     <div>
       <h2>Rover de Inspeção de Pavimento</h2>
-      <small class="subtitle">ESP32-S3-WROOM-1 · OV7670 · L298N 4WD · Sonar · OLED · IA</small>
+      <small class="subtitle">ESP32-S3-WROOM-1 · OV7670 · L298N 4WD · Modo Captura</small>
     </div>
     <div class="status-group">
-      <span id="pothole-alert" class="badge alert-ok">Pista Normal</span>
-      <span id="ai-badge" class="badge ai-active">IA: ...</span>
+      <span id="pothole-alert" class="badge alert-ok" hidden>Pista Normal</span>
+      <span id="ai-badge" class="badge ai-active" hidden>IA: ...</span>
       <span id="mode-badge" class="badge mode-sim">Verificando...</span>
       <span id="ws-status" class="badge disconnected">WS Desconectado</span>
     </div>
@@ -22,14 +22,14 @@
 
   <main class="dashboard">
     <section class="video-panel">
-      <img src="/video_feed" alt="Stream de Vídeo Anotado" />
+      <img src="/video_feed" alt="Stream de Vídeo da Câmera" />
       <div class="telemetry">
         <span>Motores: <strong id="motor-readout">L: 0 | R: 0</strong></span>
-        <span>Sonar: <strong id="sonar-readout">--</strong></span>
-        <span>Desempenho: <strong id="perf-readout">-- FPS | -- ms</strong></span>
+        <span hidden>Sonar: <strong id="sonar-readout">--</strong></span>
+        <span>Desempenho: <strong id="perf-readout">-- FPS</strong></span>
       </div>
 
-      <div class="faults-panel">
+      <div class="faults-panel" hidden>
         <div class="faults-header">
           <div>
             <strong>Falhas Detectadas</strong>
@@ -58,21 +58,21 @@
 
       <button id="btn-estop" class="btn-estop">PARADA DE EMERGÊNCIA (ESPAÇO)</button>
 
-      <label class="capture-switch-row" for="toggle-sonar-brake">
+      <label class="capture-switch-row" for="toggle-sonar-brake" hidden>
         <span class="switch-label-text">
           Freio Automático (Sonar)
           <small id="sonar-brake-badge" class="capture-badge on">ATIVO</small>
         </span>
         <span class="switch">
-          <input type="checkbox" id="toggle-sonar-brake" checked />
+          <input type="checkbox" id="toggle-sonar-brake" />
           <span class="slider"></span>
         </span>
       </label>
 
-      <div class="ai-panel">
+      <div class="ai-panel" hidden>
         <div class="dataset-header">
           <span>Detector de Buracos</span>
-          <strong id="ai-model-state">Carregando...</strong>
+          <strong id="ai-model-state">Desligado</strong>
         </div>
 
         <label class="field-label" for="detector-mode">Modo de Detecção:</label>
@@ -80,7 +80,7 @@
           <option value="auto">Automático (ONNX → OpenCV)</option>
           <option value="onnx">Somente ONNX (YOLO)</option>
           <option value="opencv">OpenCV (Visão Clássica)</option>
-          <option value="off">Desligado (Vídeo Bruto)</option>
+          <option value="off" selected>Desligado (Vídeo Bruto)</option>
         </select>
 
         <label class="field-label" for="conf-slider">

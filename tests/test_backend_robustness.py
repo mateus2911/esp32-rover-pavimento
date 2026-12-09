@@ -72,6 +72,7 @@ def test_video_stream_reconnects_and_sets_buffersize(monkeypatch):
         stream_url="http://192.168.4.1:81/stream",
         reconnect_delay=0.02,
         max_failures_before_reconnect=2,
+        use_http_mjpeg=False,
     )
     manager.start()
     try:
@@ -90,6 +91,56 @@ def test_video_stream_reconnects_and_sets_buffersize(monkeypatch):
         manager.stop()
 
     assert created_caps[-1].released is True
+
+
+def test_http_mjpeg_capture_parses_frames_and_clears_on_disconnect(monkeypatch):
+    sample = np.full((60, 80, 3), 90, dtype=np.uint8)
+    ok, encoded = cv2.imencode(".jpg", sample)
+    assert ok
+    jpg_bytes = encoded.tobytes()
+
+    boundary = b"\r\n--123456789000000000000987654321\r\n"
+    part_hdr = f"Content-Type: image/jpeg\r\nContent-Length: {len(jpg_bytes)}\r\n\r\n".encode("ascii")
+    payload = boundary + part_hdr + jpg_bytes + boundary + part_hdr + jpg_bytes
+
+    class FakeHttpResponse:
+        def __init__(self, data: bytes):
+            self._data = data
+            self._pos = 0
+            self.closed = False
+
+        def read(self, n: int = 4096) -> bytes:
+            if self._pos >= len(self._data):
+                return b""
+            chunk = self._data[self._pos : self._pos + min(n, 256)]
+            self._pos += len(chunk)
+            return chunk
+
+        def close(self) -> None:
+            self.closed = True
+
+    monkeypatch.setattr(
+        camera_stream.urllib.request,
+        "urlopen",
+        lambda req, timeout=3.0: FakeHttpResponse(payload),
+    )
+
+    cap = camera_stream.HttpMjpegCapture("http://192.168.4.1:81/stream", timeout=1.0)
+    assert cap.isOpened() is True
+
+    ret1, f1 = cap.read()
+    ret2, f2 = cap.read()
+    ret3, f3 = cap.read()  # EOF -> fecha conexão e retorna False
+
+    assert ret1 is True and f1 is not None and f1.shape == (60, 80, 3)
+    assert ret2 is True and f2 is not None and f2.shape == (60, 80, 3)
+    assert ret3 is False and f3 is None
+    assert cap.isOpened() is False
+
+    # Verifica rotação 90° horário (240x320 -> 320x240 retrato)
+    rot_mgr = camera_stream.VideoStreamManager(simulation_mode=False, rotation=90)
+    rot = rot_mgr._apply_rotation(np.zeros((240, 320, 3), dtype=np.uint8))
+    assert rot.shape == (320, 240, 3)
 
 
 def test_rover_bridge_reuses_persistent_ws_and_reconnects(monkeypatch):
