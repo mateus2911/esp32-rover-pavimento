@@ -126,8 +126,24 @@ void oledUpdate(const OledStatus &status) {
     g_display.println(buf);
   }
 
-  // Linha 4 (Rodapé invertido em caso de alerta de buraco)
-  if (status.potholesDetected > 0) {
+  // Linha 4 (Rodapé invertido em caso de alerta de falha no pavimento)
+  if (status.aiReady) {
+    int pct = static_cast<int>(status.aiProb * 100.0f + 0.5f);
+    if (status.aiFault) {
+      g_display.fillRect(0, 51, OLED_WIDTH, 13, SSD1306_WHITE);
+      g_display.setTextColor(SSD1306_BLACK);
+      g_display.setCursor(4, 54);
+      char buf[24];
+      snprintf(buf, sizeof(buf), "! FALHA PISO %d%% !", pct);
+      g_display.print(buf);
+    } else {
+      g_display.drawFastHLine(0, 51, OLED_WIDTH, SSD1306_WHITE);
+      g_display.setCursor(0, 55);
+      char buf[24];
+      snprintf(buf, sizeof(buf), "IA:Normal %d%% %ums", pct, static_cast<unsigned>(status.aiMs));
+      g_display.print(buf);
+    }
+  } else if (status.potholesDetected > 0) {
     g_display.fillRect(0, 51, OLED_WIDTH, 13, SSD1306_WHITE);
     g_display.setTextColor(SSD1306_BLACK);
     g_display.setCursor(4, 54);

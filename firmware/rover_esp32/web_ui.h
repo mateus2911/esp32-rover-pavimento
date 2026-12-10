@@ -6,22 +6,40 @@ static const char ROVER_MOBILE_HTML[] = R"rawliteral(<!DOCTYPE html>
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>Rover Pavimento — Controle Mobile</title>
+<title>Rover Pavimento — TinyML ESP32-S3</title>
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 body{margin:0;padding:10px;background:#111317;color:#f1f3f5;font-family:system-ui,-apple-system,sans-serif;overscroll-behavior:none}
 .wrap{max-width:520px;margin:0 auto;display:flex;flex-direction:column;gap:10px}
-header{display:flex;justify-content:space-between;align-items:center;gap:8px}
+header{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
 h1{font-size:1.05rem;margin:0}
 .badges{display:flex;gap:6px;flex-wrap:wrap}
 .b{padding:4px 9px;border-radius:999px;font-size:.75rem;font-weight:700}
 .ok{background:#1b4332;color:#74c69d}
 .err{background:#590d22;color:#ff8fa3}
+.warn{background:#5c2b00;color:#ffc078}
 .info{background:#1c2d4a;color:#74c0fc}
-.vidbox{position:relative;width:100%;background:#000;border:2px solid #2b3035;border-radius:10px;overflow:hidden;display:flex;align-items:center;justify-content:center;min-height:240px}
+.vidbox{position:relative;width:100%;background:#000;border:3px solid #2b3035;border-radius:10px;overflow:hidden;display:flex;align-items:center;justify-content:center;min-height:240px;transition:border-color .2s,box-shadow .2s}
+.vidbox.fault{border-color:#ff4d6d;box-shadow:0 0 18px rgba(255,77,109,.55)}
+.vidbox.clean{border-color:#2b8a3e}
 #view{display:block;max-width:100%;max-height:46vh;width:auto;height:auto;background:#000}
 #rawStream{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.hud{position:absolute;top:8px;left:8px;right:8px;display:flex;justify-content:space-between;align-items:center;gap:6px;pointer-events:none}
+.pill{padding:5px 10px;border-radius:8px;font-size:.82rem;font-weight:800;letter-spacing:.02em;background:rgba(17,19,23,.82);border:1px solid rgba(255,255,255,.15);backdrop-filter:blur(4px)}
+.pill.fault{background:rgba(201,42,42,.92);color:#fff;border-color:#ff8787}
+.pill.clean{background:rgba(43,138,62,.88);color:#fff;border-color:#8ce99a}
+.pill.wait{background:rgba(33,37,41,.85);color:#ced4da}
 .card{background:#1a1d22;border:1px solid #2b3035;border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:8px}
+.aicard{border-width:2px;transition:border-color .2s,background .2s}
+.aicard.fault{border-color:#ff4d6d;background:#261318}
+.aicard.clean{border-color:#2b8a3e;background:#132118}
+.ai-title{font-size:1.05rem;font-weight:800;letter-spacing:.02em}
+.ai-title.fault{color:#ff8fa3}
+.ai-title.clean{color:#74c69d}
+.barwrap{position:relative;height:14px;background:#2b3035;border-radius:999px;overflow:hidden}
+.barfill{height:100%;width:0%;background:#2b8a3e;transition:width .18s,background .18s}
+.barfill.fault{background:#e03131}
+.barthr{position:absolute;top:0;bottom:0;width:2px;background:#ffd43b;left:50%}
 .row{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
 .dpad{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;max-width:290px;margin:2px auto;width:100%;touch-action:none;user-select:none}
 .btn{border:none;border-radius:10px;font-weight:700;cursor:pointer;touch-action:none;user-select:none;color:#f8f9fa}
@@ -34,6 +52,7 @@ h1{font-size:1.05rem;margin:0}
 .rec{background:#2b8a3e}.rec.on{background:#c92a2a}
 .dl{background:#5f3dc4}.dl:disabled{background:#2b3035;color:#6c757d}
 .sec{background:#2b3035;border:1px solid #495057;padding:7px 10px;font-size:.8rem}
+.sec.on{background:#1971c2;border-color:#74c0fc}
 .meta{font-family:monospace;font-size:.8rem;color:#adb5bd}
 .msg{font-size:.8rem;color:#74c69d;min-height:1.1em}
 </style>
@@ -41,21 +60,46 @@ h1{font-size:1.05rem;margin:0}
 <body>
 <div class="wrap">
   <header>
-    <h1>Rover Pavimento</h1>
+    <h1>Rover Pavimento <span class="meta">TinyML</span></h1>
     <div class="badges">
+      <span id="aiB" class="b warn">IA ...</span>
       <span id="camB" class="b err">Câm ...</span>
-      <span id="wsB" class="b err">Motores ...</span>
+      <span id="wsB" class="b err">WS ...</span>
     </div>
   </header>
 
-  <div class="vidbox">
+  <div id="vidBox" class="vidbox">
     <canvas id="view" width="240" height="320"></canvas>
     <img id="rawStream" crossorigin="anonymous" alt="stream">
+    <div class="hud">
+      <span id="hudState" class="pill wait">AGUARDANDO IA...</span>
+      <span id="hudMs" class="pill wait">-- ms</span>
+    </div>
+  </div>
+
+  <div id="aiCard" class="card aicard">
+    <div class="row">
+      <span id="aiTitle" class="ai-title">Aguardando inferência na ESP32-S3...</span>
+      <strong id="aiProbTxt" class="meta">--%</strong>
+    </div>
+    <div class="barwrap">
+      <div id="aiBar" class="barfill"></div>
+      <div id="aiThrMark" class="barthr"></div>
+    </div>
+    <div class="row meta">
+      <span id="aiModelTxt">Modelo: --</span>
+      <span id="aiEventsTxt">Alertas: 0</span>
+    </div>
+    <div class="row" style="font-size:.82rem">
+      <span>Limiar de falha: <strong id="thrVal">50%</strong></span>
+      <button id="beepBtn" class="btn sec" type="button">Som Alerta: OFF</button>
+    </div>
+    <input id="thr" class="slider" type="range" min="25" max="85" value="50">
   </div>
 
   <div class="row meta">
     <span id="motTxt">L: 0 | R: 0</span>
-    <span id="fpsTxt">-- FPS</span>
+    <span id="fpsTxt">--</span>
     <button id="rotBtn" class="btn sec" type="button">Girar: 90°</button>
   </div>
 
@@ -87,7 +131,7 @@ h1{font-size:1.05rem;margin:0}
       <button id="zipBtn" class="btn actbtn dl" type="button" disabled>Baixar ZIP (0)</button>
       <button id="clrBtn" class="btn sec" type="button">Limpar</button>
     </div>
-    <div id="msg" class="msg">Conecte no Wi-Fi RoverPavimento e use os botões acima.</div>
+    <div id="msg" class="msg">Inferência 100% embarcada na ESP32-S3 (sem backend no notebook).</div>
   </div>
 </div>
 
@@ -96,6 +140,20 @@ const host = location.hostname || '192.168.4.1';
 const rawImg = document.getElementById('rawStream');
 const canvas = document.getElementById('view');
 const ctx = canvas.getContext('2d');
+const vidBox = document.getElementById('vidBox');
+const hudState = document.getElementById('hudState');
+const hudMs = document.getElementById('hudMs');
+const aiB = document.getElementById('aiB');
+const aiCard = document.getElementById('aiCard');
+const aiTitle = document.getElementById('aiTitle');
+const aiProbTxt = document.getElementById('aiProbTxt');
+const aiBar = document.getElementById('aiBar');
+const aiThrMark = document.getElementById('aiThrMark');
+const aiModelTxt = document.getElementById('aiModelTxt');
+const aiEventsTxt = document.getElementById('aiEventsTxt');
+const thr = document.getElementById('thr');
+const thrVal = document.getElementById('thrVal');
+const beepBtn = document.getElementById('beepBtn');
 const camB = document.getElementById('camB');
 const wsB = document.getElementById('wsB');
 const motTxt = document.getElementById('motTxt');
@@ -112,10 +170,75 @@ let rotDeg = 90;
 let ws = null;
 let keys = {w:false,a:false,s:false,d:false};
 let camOk = false;
-let batch = []; // [{name, bytes: Uint8Array}]
+let batch = [];
 let batchTimer = null;
+let beepOn = false;
+let lastFault = false;
+let audioCtx = null;
 
 function setMsg(t){ msg.textContent = t; }
+
+function playBeep(){
+  if (!beepOn) return;
+  try {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.value = 880;
+    gain.gain.value = 0.12;
+    osc.connect(gain); gain.connect(audioCtx.destination);
+    osc.start();
+    osc.stop(audioCtx.currentTime + 0.14);
+  } catch {}
+}
+
+function updateAiUi(d){
+  if (!d || d.type !== 'telemetry') return;
+  if (!d.ai_ready){
+    aiB.textContent = d.ai_enabled ? 'IA Init...' : 'IA OFF';
+    aiB.className = 'b warn';
+    hudState.textContent = d.ai_enabled ? 'INICIALIZANDO IA...' : 'IA DESATIVADA';
+    hudState.className = 'pill wait';
+    return;
+  }
+
+  const probPct = Math.round((Number(d.ai_prob) || 0) * 100);
+  const thrPct = Math.round((Number(d.ai_threshold) || 0.5) * 100);
+  const fault = Boolean(d.ai_fault);
+  const ms = Number(d.ai_ms) || 0;
+
+  aiProbTxt.textContent = `${probPct}%`;
+  aiBar.style.width = `${Math.max(0, Math.min(100, probPct))}%`;
+  aiThrMark.style.left = `${Math.max(0, Math.min(100, thrPct))}%`;
+  hudMs.textContent = `${ms} ms`;
+  if (d.ai_model) aiModelTxt.textContent = `Modelo: ${d.ai_model}`;
+  if (typeof d.ai_events === 'number') aiEventsTxt.textContent = `Alertas: ${d.ai_events} (#${d.ai_count || 0})`;
+
+  if (fault){
+    aiB.textContent = `FALHA ${probPct}%`;
+    aiB.className = 'b err';
+    vidBox.className = 'vidbox fault';
+    aiCard.className = 'card aicard fault';
+    aiTitle.textContent = 'FALHA NO PAVIMENTO DETECTADA';
+    aiTitle.className = 'ai-title fault';
+    aiBar.className = 'barfill fault';
+    hudState.textContent = `FALHA DETECTADA (${probPct}%)`;
+    hudState.className = 'pill fault';
+    if (!lastFault) playBeep();
+  } else {
+    aiB.textContent = `Normal ${probPct}%`;
+    aiB.className = 'b ok';
+    vidBox.className = 'vidbox clean';
+    aiCard.className = 'card aicard clean';
+    aiTitle.textContent = 'Pista normal (sem falha)';
+    aiTitle.className = 'ai-title clean';
+    aiBar.className = 'barfill';
+    hudState.textContent = `PISTA NORMAL (${probPct}%)`;
+    hudState.className = 'pill clean';
+  }
+  lastFault = fault;
+}
 
 function startStream(){
   camOk = false;
@@ -159,18 +282,21 @@ function drawFrame(){
 function connectWs(){
   try {
     ws = new WebSocket(`ws://${host}:82`);
-    ws.onopen = () => { wsB.textContent = 'Motores OK'; wsB.className = 'b ok'; };
-    ws.onclose = () => { wsB.textContent = 'Motores OFF'; wsB.className = 'b err'; setTimeout(connectWs, 1500); };
+    ws.onopen = () => { wsB.textContent = 'WS OK'; wsB.className = 'b ok'; };
+    ws.onclose = () => { wsB.textContent = 'WS OFF'; wsB.className = 'b err'; setTimeout(connectWs, 1500); };
     ws.onerror = () => { try{ ws.close(); }catch{} };
+    ws.onmessage = (ev) => {
+      try { updateAiUi(JSON.parse(ev.data)); } catch {}
+    };
   } catch { setTimeout(connectWs, 1500); }
 }
 
 function calcMotors(){
   const m = Number(spd.value);
-  const thr = (keys.w ? m : 0) - (keys.s ? m : 0);
+  const thrM = (keys.w ? m : 0) - (keys.s ? m : 0);
   const trn = (keys.d ? m : 0) - (keys.a ? m : 0);
   const cl = v => Math.max(-255, Math.min(255, Math.round(v)));
-  return {left: cl(thr + trn), right: cl(thr - trn)};
+  return {left: cl(thrM + trn), right: cl(thrM - trn)};
 }
 
 function sendMotors(){
@@ -218,6 +344,20 @@ window.addEventListener('keyup', e => {
 });
 
 spd.oninput = () => { spdVal.textContent = spd.value; };
+thr.oninput = () => {
+  const v = Number(thr.value);
+  thrVal.textContent = `${v}%`;
+  aiThrMark.style.left = `${v}%`;
+  if (ws && ws.readyState === 1){
+    ws.send(JSON.stringify({ai_threshold: v}));
+  }
+};
+beepBtn.onclick = () => {
+  beepOn = !beepOn;
+  beepBtn.textContent = `Som Alerta: ${beepOn ? 'ON' : 'OFF'}`;
+  beepBtn.classList.toggle('on', beepOn);
+  if (beepOn) playBeep();
+};
 rotBtn.onclick = () => { rotDeg = (rotDeg + 90) % 360; rotBtn.textContent = `Girar: ${rotDeg}°`; };
 document.getElementById('recamBtn').onclick = startStream;
 
@@ -285,7 +425,6 @@ document.getElementById('clrBtn').onclick = () => {
   batch = []; updateBatchUi(); setMsg('Lote limpo.');
 };
 
-// Monta arquivo ZIP (STORE, sem recomprimir JPEGs) 100% no navegador do celular
 const crcTbl = (() => {
   const t = new Uint32Array(256);
   for (let i = 0; i < 256; i++){

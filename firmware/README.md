@@ -1,14 +1,21 @@
-# Firmware Arduino / PlatformIO — ESP32-S3-WROOM-1 + OV7670 + L298N + OLED + Sonar
+# Firmware Arduino / PlatformIO — ESP32-S3-WROOM-1 + OV7670 + TinyML INT8 (Sem Backend)
 
-Este firmware implementa na **ESP32-S3-WROOM-1**:
-1. **Stream de vídeo MJPEG** da câmera externa **OV7670** em `http://192.168.4.1:81/stream` (porta `81`), foto avulsa em `/capture` e diagnóstico JSON em `/status`.
-   - Como a OV7670 **não gera JPEG em hardware** (diferente da OV2640), o firmware captura em `RGB565` (com XCLK estável de `10 MHz` para cabos jumpers) e converte para JPEG em software via `frame2jpg()`.
-   - O barramento SCCB da câmera fica isolado em `I2C_NUM_1` (`GPIO 39/40`), sem conflito com o OLED em `I2C_NUM_0` (`GPIO 8/9`).
-2. **Servidor WebSocket** na porta `82` (`ws://192.168.4.1:82`) recebendo `{"left": -255..255, "right": -255..255}`, alertas de buracos `{"potholes": N}` e controle do freio sonar `{"obstacle_stop": 0|1}`, além de transmitir telemetria do sonar/câmera de volta ao backend.
-3. **Controle PWM dos motores (L298N 4 pinos)** com jumpers mantidos em `ENA`/`ENB` e PWM direto em `IN1..IN4`, compatível com Arduino-ESP32 v2.x e v3.x.
-4. **Display OLED I2C (SSD1306)** exibindo IP, status da câmera/WS, distância do sonar, PWM dos motores e alerta visual de buraco detectado pela IA.
-5. **Sensor Ultrassônico (1 pino `SIG`)** com filtro de mediana de 3 amostras e freio frontal de segurança (permite ré e giro livremente).
-6. **Failsafe automático de 500 ms**: desliga os motores se perder conexão ou ficar mais de 500 ms sem receber comandos.
+Esta branch (`tinyml-esp32`) executa a **detecção de falhas no pavimento 100% embarcada na ESP32-S3-WROOM-1** usando **TensorFlow Lite Micro (`Chirale_TensorFLowLite`)** quantizado em **INT8**, dispensando o backend Python no notebook.
+
+### O que roda na ESP32-S3
+1. **Inferência TinyML INT8 embarcada** ([tinyml_detector.cpp](rover_esp32/tinyml_detector.cpp)):
+   - Consome o framebuffer `RGB565` bruto da OV7670 diretamente antes do `frame2jpg()` (sem decodificar JPEG), aplicando redimensionamento para `96×96 int8` com rotação de `90°` no próprio índice (custo zero de RAM).
+   - Roda em uma task FreeRTOS dedicada de baixa prioridade no **Core 0**, mantendo o `loop()`, o WebSocket e o failsafe de 500 ms determinísticos no **Core 1**.
+   - Dois modelos treinados no dataset de 250 fotos já inclusos em Flash:
+     - **Padrão (`TINYML_MODEL_LITE=0`)**: `MobileNetV2 α=0.35 INT8` (`632 KB`, **84,4% acurácia / F1 86,8%** na validação) — recomendado para placas com PSRAM (`R8`/`R2`).
+     - **Lite (`TINYML_MODEL_LITE=1`)**: `MobileNetV1 α=0.25 INT8` (`311 KB`, **81,3% acurácia / F1 83,3%**, ~2× mais rápida) — roda até sem PSRAM.
+2. **Painel Web Mobile embarcado** (`http://192.168.4.1/`, [web_ui.h](rover_esp32/web_ui.h)):
+   - Basta conectar o celular ou PC na rede Wi-Fi **`RoverPavimento`** (senha `12345678`) e abrir `http://192.168.4.1/`.
+   - Exibe vídeo ao vivo da OV7670, borda + selo de alerta em tempo real (**`FALHA DETECTADA`** / **`PISTA NORMAL`**), barra de probabilidade, latência (`ms`), controle de limiar ao vivo (`25%..85%`), alerta sonoro opcional, controle D-Pad/WASD dos motores e captura de novas fotos em ZIP.
+3. **Stream de vídeo MJPEG** em `http://192.168.4.1:81/stream`, foto avulsa em `/capture` e diagnóstico JSON (incluindo métricas da IA) em `/status`.
+4. **Servidor WebSocket** na porta `82` (`ws://192.168.4.1:82`) recebendo comandos de motores `{"left": -255..255, "right": -255..255}` e ajuste de limiar `{"ai_threshold": 25..85}`, transmitindo telemetria + resultado da IA a cada `250 ms`.
+5. **Display OLED I2C (SSD1306)** exibindo IP, status da câmera/WS, motores e alerta local da IA (`! FALHA PISO 88% !` ou `IA:Normal 14% 180ms`), inclusive de forma autônoma quando nenhum navegador está conectado.
+6. **Failsafe automático de 500 ms** + proteção de sonar (quando ativado).
 
 ---
 
@@ -18,7 +25,7 @@ Este firmware implementa na **ESP32-S3-WROOM-1**:
 | :--- | :--- | :--- | :--- |
 | **Câmera OV7670** | `SCL` (SIOC), `SDA` (SIOD) | `GPIO 39`, `GPIO 40` | Barramento `I2C_NUM_1` (isolado do OLED) |
 | (Sincronismo) | `HS` (HREF), `VS` (VSYNC) | `GPIO 41`, `GPIO 42` | — |
-| (Relógios) | `XLK` (XCLK), `PLK` (PCLK) | `GPIO 1`, `GPIO 2` | XCLK = 10 MHz (mais estável em jumpers) |
+| (Relógios) | `XLK` (XCLK), `PLK` (PCLK) | `GPIO 1`, `GPIO 2` | XCLK = 6 MHz (zero FB-OVF em jumpers) |
 | (Dados `D0..D3`) | `D0`, `D1`, `D2`, `D3` | `GPIO 4`, `5`, `6`, `7` | Barramento paralelo LCD_CAM |
 | (Dados `D4..D7`) | `D4`, `D5`, `D6`, `D7` | `GPIO 15`, `16`, `17`, `18` | Barramento paralelo LCD_CAM |
 | (Controle OV7670) | `PWDN`, `RESET` (RET) | `GND`, `3.3V` | Ligar fixo na protoboard (`3.3V` na OV7670, nunca 5V!) |
@@ -34,17 +41,21 @@ Este firmware implementa na **ESP32-S3-WROOM-1**:
 
 ## 2. Como Compilar e Gravar (PlatformIO)
 
-O arquivo [platformio.ini](platformio.ini) oferece 3 ambientes conforme a variante gravada na tampa metálica do módulo **ESP32-S3-WROOM-1**:
+O arquivo [platformio.ini](platformio.ini) oferece 4 ambientes prontos com TinyML embarcado:
 
-- **Padrão — Octal PSRAM (`N4R8`, `N8R8`, `N16R8`)**:
+- **Padrão — Octal PSRAM (`N4R8`, `N8R8`, `N16R8`) + `MobileNetV2 α=0.35 INT8` (melhor acurácia, 84,4%)**:
   ```bash
   pio run -d firmware -e esp32-s3-wroom-1 -t upload
   ```
-- **Quad PSRAM 2 MB (`N4R2`, `N8R2`, `N16R2`)**:
+- **Rápido — Octal PSRAM + `MobileNetV1 α=0.25 INT8` (~2× mais rápido, 81,3%)**:
+  ```bash
+  pio run -d firmware -e esp32-s3-wroom-1-lite -t upload
+  ```
+- **Quad PSRAM 2 MB (`N4R2`, `N8R2`, `N16R2`) + `MobileNetV2 α=0.35 INT8`**:
   ```bash
   pio run -d firmware -e esp32-s3-wroom-1-qspi -t upload
   ```
-- **Sem PSRAM (`N4`, `N8`, `N16`)** *(usa QQVGA 160x120 em DRAM automaticamente)*:
+- **Sem PSRAM (`N4`, `N8`, `N16`)** *(usa QQVGA 160x120 + `MobileNetV1 α=0.25 INT8` em DRAM)*:
   ```bash
   pio run -d firmware -e esp32-s3-wroom-1-nopsram -t upload
   ```
@@ -56,12 +67,25 @@ O arquivo [platformio.ini](platformio.ini) oferece 3 ambientes conforme a varian
 ## 3. Como Gravar pela Arduino IDE (Alternativa)
 
 1. Instale o pacote **esp32 by Espressif Systems** (v3.x) no Gerenciador de Placas.
-2. Instale as bibliotecas:
+2. Instale as bibliotecas no Library Manager:
    - **WebSockets** (`links2004`)
    - **Adafruit SSD1306** e **Adafruit GFX Library**
+   - **Chirale_TensorFlowLite** (`spaziochirale`, v2.0+)
 3. Abra `firmware/rover_esp32/rover_esp32.ino`.
 4. Em **Ferramentas (Tools)**:
    - **Board:** `ESP32S3 Dev Module`
-   - **PSRAM:** `OPI PSRAM` (para `R8`) / `QSPI PSRAM` (para `R2`) / `Disabled` (sem PSRAM)
+   - **PSRAM:** `OPI PSRAM` (para `R8`) / `QSPI PSRAM` (para `R2`) / `Disabled` (sem PSRAM — defina `#define TINYML_MODEL_LITE 1` em `config.h`)
    - **Partition Scheme:** `Huge APP (3MB No OTA/1MB SPIFFS)`
-5. Clique em **Upload** e confira a inicialização no Monitor Serial (`115200 baud`).
+5. Clique em **Upload** e confira `[OK] TinyML pronto!` no Monitor Serial (`115200 baud`).
+
+---
+
+## 4. Como Retreinar o Modelo com Mais Fotos
+
+Quando coletar mais fotos pelo botão **Gravar Lote** no painel mobile, rode:
+
+```bash
+python ai/train_tinyml_esp32.py --dataset-dir /caminho/dataset --export-firmware
+```
+
+Isso gera novamente os headers `firmware/rover_esp32/tinyml_model_v2.h` e `tinyml_model_v1.h` prontos para regravar na placa.

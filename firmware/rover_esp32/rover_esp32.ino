@@ -11,6 +11,7 @@
 #include "motor_control.h"
 #include "oled_display.h"
 #include "sonar_sensor.h"
+#include "tinyml_detector.h"
 
 static WebSocketsServer g_webSocket(CONTROL_WS_PORT);
 static uint32_t g_lastCommandMs = 0;
@@ -78,15 +79,19 @@ static void broadcastTelemetry() {
     return;
   }
 
-  char payload[256];
+  char payload[512];
   float dist = sonarGetDistanceCm();
+  TinyMlStatus ai = tinymlGetStatus();
   if (dist > 0.0f) {
     snprintf(
         payload,
         sizeof(payload),
         "{\"type\":\"telemetry\",\"distance_cm\":%.1f,\"obstacle\":%s,"
         "\"obstacle_stop\":%s,\"obstacle_stop_enabled\":%s,\"camera_ok\":%s,"
-        "\"left\":%d,\"right\":%d,\"psram\":%s}",
+        "\"left\":%d,\"right\":%d,\"psram\":%s,"
+        "\"ai_enabled\":%s,\"ai_ready\":%s,\"ai_fault\":%s,"
+        "\"ai_prob\":%.3f,\"ai_raw\":%.3f,\"ai_threshold\":%.2f,"
+        "\"ai_ms\":%u,\"ai_count\":%u,\"ai_events\":%u,\"ai_model\":\"%s\"}",
         dist,
         sonarHasObstacleWarn() ? "true" : "false",
         sonarHasObstacleStop() ? "true" : "false",
@@ -94,7 +99,17 @@ static void broadcastTelemetry() {
         cameraIsReady() ? "true" : "false",
         motorGetLeft(),
         motorGetRight(),
-        psramFound() ? "true" : "false"
+        psramFound() ? "true" : "false",
+        ai.enabled ? "true" : "false",
+        ai.ready ? "true" : "false",
+        ai.faultDetected ? "true" : "false",
+        ai.smoothProb,
+        ai.rawProb,
+        ai.threshold,
+        static_cast<unsigned>(ai.inferenceMs),
+        static_cast<unsigned>(ai.totalInferences),
+        static_cast<unsigned>(ai.faultEvents),
+        ai.modelName ? ai.modelName : ""
     );
   } else {
     snprintf(
@@ -102,12 +117,25 @@ static void broadcastTelemetry() {
         sizeof(payload),
         "{\"type\":\"telemetry\",\"distance_cm\":null,\"obstacle\":false,"
         "\"obstacle_stop\":false,\"obstacle_stop_enabled\":%s,\"camera_ok\":%s,"
-        "\"left\":%d,\"right\":%d,\"psram\":%s}",
+        "\"left\":%d,\"right\":%d,\"psram\":%s,"
+        "\"ai_enabled\":%s,\"ai_ready\":%s,\"ai_fault\":%s,"
+        "\"ai_prob\":%.3f,\"ai_raw\":%.3f,\"ai_threshold\":%.2f,"
+        "\"ai_ms\":%u,\"ai_count\":%u,\"ai_events\":%u,\"ai_model\":\"%s\"}",
         sonarIsObstacleStopEnabled() ? "true" : "false",
         cameraIsReady() ? "true" : "false",
         motorGetLeft(),
         motorGetRight(),
-        psramFound() ? "true" : "false"
+        psramFound() ? "true" : "false",
+        ai.enabled ? "true" : "false",
+        ai.ready ? "true" : "false",
+        ai.faultDetected ? "true" : "false",
+        ai.smoothProb,
+        ai.rawProb,
+        ai.threshold,
+        static_cast<unsigned>(ai.inferenceMs),
+        static_cast<unsigned>(ai.totalInferences),
+        static_cast<unsigned>(ai.faultEvents),
+        ai.modelName ? ai.modelName : ""
     );
   }
 
@@ -167,6 +195,13 @@ static void onWebSocketEvent(uint8_t num, WStype_t type, uint8_t *payload, size_
       if (parseJsonIntField(msg, "obstacle_stop", obstacleStop)) {
         sonarSetObstacleStopEnabled(obstacleStop != 0);
         Serial.printf("[SONAR] Freio automático: %s\n", obstacleStop != 0 ? "ON" : "OFF");
+        handled = true;
+      }
+
+      int aiThresholdPct = 0;
+      if (parseJsonIntField(msg, "ai_threshold", aiThresholdPct)) {
+        tinymlSetThreshold(static_cast<float>(aiThresholdPct) / 100.0f);
+        Serial.printf("[TINYML] Limiar ajustado para %d%%\n", aiThresholdPct);
         handled = true;
       }
 
@@ -250,8 +285,15 @@ void setup() {
     Serial.println("[AVISO] Seguindo sem câmera (Wi-Fi + motores + sonar + OLED ativos).");
   }
 
+  // 4.5. Inicializa modelo TinyML INT8 embarcado (TFLite Micro)
+  oledShowBootMessage(camOk ? "OV7670: OK" : "OV7670: ERRO", "Carregando TinyML...");
+  bool aiOk = tinymlInit();
+  if (!aiOk) {
+    Serial.println("[AVISO] Seguindo sem TinyML embarcado.");
+  }
+
   // 5. Configura Wi-Fi e sobe servidor HTTP/MJPEG na porta 81
-  oledShowBootMessage(camOk ? "OV7670: OK" : "OV7670: ERRO", "Subindo Wi-Fi...");
+  oledShowBootMessage(aiOk ? "TinyML INT8: OK" : "TinyML: OFF", "Subindo Wi-Fi...");
   setupWifi();
   startCameraStreamServer();
 
@@ -261,9 +303,9 @@ void setup() {
   g_lastCommandMs = millis();
 
   Serial.printf("[OK] WebSocket de motores/telemetria ativo na porta %d\n", CONTROL_WS_PORT);
-  Serial.printf("[INFO] Painel Mobile: http://%s/\n", g_ipText);
-  Serial.printf("[INFO] Stream MJPEG:  http://%s:%d/stream\n", g_ipText, STREAM_HTTP_PORT);
-  Serial.printf("[INFO] Status JSON:   http://%s:%d/status\n", g_ipText, STREAM_HTTP_PORT);
+  Serial.printf("[INFO] Painel Web (sem PC): http://%s/\n", g_ipText);
+  Serial.printf("[INFO] Stream MJPEG:        http://%s:%d/stream\n", g_ipText, STREAM_HTTP_PORT);
+  Serial.printf("[INFO] Status JSON:         http://%s:%d/status\n", g_ipText, STREAM_HTTP_PORT);
 }
 
 void loop() {
@@ -292,6 +334,7 @@ void loop() {
 
   broadcastTelemetry();
 
+  TinyMlStatus ai = tinymlGetStatus();
   OledStatus st = {
       .ipText = g_ipText,
       .cameraOk = cameraIsReady(),
@@ -301,7 +344,11 @@ void loop() {
       .sonarCm = sonarGetDistanceCm(),
       .obstacleStop = sonarHasObstacleStop(),
       .failsafeActive = g_failsafeTripped,
-      .potholesDetected = g_potholesDetected,
+      .potholesDetected = ai.ready ? (ai.faultDetected ? 1 : 0) : g_potholesDetected,
+      .aiReady = ai.ready,
+      .aiFault = ai.faultDetected,
+      .aiProb = ai.smoothProb,
+      .aiMs = ai.inferenceMs,
   };
   oledUpdate(st);
 }

@@ -2,6 +2,7 @@
 #include "camera_pins.h"
 #include "config.h"
 #include "sonar_sensor.h"
+#include "tinyml_detector.h"
 #include "web_ui.h"
 #include <Arduino.h>
 #include <cstdio>
@@ -23,6 +24,7 @@ static const char *STREAM_BOUNDARY = "\r\n--" PART_BOUNDARY "\r\n";
 static httpd_handle_t g_uiHttpd = nullptr;
 static httpd_handle_t g_streamHttpd = nullptr;
 static bool g_cameraReady = false;
+static volatile bool g_streamActive = false;
 static uint32_t g_framesSent = 0;
 static uint32_t g_frameErrors = 0;
 static bool g_colorbarEnabled = false;
@@ -299,6 +301,28 @@ static bool isGlitchedRgb565Frame(const camera_fb_t *fb) {
   return false;
 }
 
+bool cameraIsStreaming() {
+  return g_streamActive;
+}
+
+bool cameraGrabFrameForTinyMl() {
+  if (!g_cameraReady || g_streamActive) {
+    return false;
+  }
+
+  camera_fb_t *fb = esp_camera_fb_get();
+  if (!fb) {
+    return false;
+  }
+
+  bool staged = false;
+  if (fb->format == PIXFORMAT_RGB565 && !isGlitchedRgb565Frame(fb)) {
+    staged = tinymlStageRgb565Frame(fb->buf, fb->width, fb->height, g_rgb565Swap);
+  }
+  esp_camera_fb_return(fb);
+  return staged;
+}
+
 static bool frameToJpegBuffer(camera_fb_t *fb, uint8_t **outBuf, size_t *outLen, bool *mustFree,
                               uint8_t quality = CAMERA_SW_JPEG_QUALITY) {
   if (fb->format == PIXFORMAT_JPEG) {
@@ -327,8 +351,9 @@ static esp_err_t indexHandler(httpd_req_t *req) {
 }
 
 static esp_err_t statusHandler(httpd_req_t *req) {
-  char payload[384];
+  char payload[512];
   float dist = sonarGetDistanceCm();
+  TinyMlStatus ai = tinymlGetStatus();
   if (dist > 0.0f) {
     snprintf(
         payload,
@@ -336,7 +361,9 @@ static esp_err_t statusHandler(httpd_req_t *req) {
         "{\"board\":\"ESP32-S3-WROOM-1\",\"camera\":\"OV7670\",\"camera_ok\":%s,"
         "\"psram\":%s,\"free_heap\":%u,\"xclk_hz\":%d,\"frames_sent\":%u,"
         "\"frame_errors\":%u,\"colorbar\":%s,\"byteswap\":%s,"
-        "\"distance_cm\":%.1f,\"obstacle\":%s}",
+        "\"distance_cm\":%.1f,\"obstacle\":%s,"
+        "\"ai_enabled\":%s,\"ai_ready\":%s,\"ai_fault\":%s,"
+        "\"ai_prob\":%.3f,\"ai_ms\":%u,\"ai_model\":\"%s\"}",
         g_cameraReady ? "true" : "false",
         psramFound() ? "true" : "false",
         static_cast<unsigned>(ESP.getFreeHeap()),
@@ -346,7 +373,13 @@ static esp_err_t statusHandler(httpd_req_t *req) {
         g_colorbarEnabled ? "true" : "false",
         g_rgb565Swap ? "true" : "false",
         dist,
-        sonarHasObstacleWarn() ? "true" : "false"
+        sonarHasObstacleWarn() ? "true" : "false",
+        ai.enabled ? "true" : "false",
+        ai.ready ? "true" : "false",
+        ai.faultDetected ? "true" : "false",
+        ai.smoothProb,
+        static_cast<unsigned>(ai.inferenceMs),
+        ai.modelName ? ai.modelName : ""
     );
   } else {
     snprintf(
@@ -355,7 +388,9 @@ static esp_err_t statusHandler(httpd_req_t *req) {
         "{\"board\":\"ESP32-S3-WROOM-1\",\"camera\":\"OV7670\",\"camera_ok\":%s,"
         "\"psram\":%s,\"free_heap\":%u,\"xclk_hz\":%d,\"frames_sent\":%u,"
         "\"frame_errors\":%u,\"colorbar\":%s,\"byteswap\":%s,"
-        "\"distance_cm\":null,\"obstacle\":false}",
+        "\"distance_cm\":null,\"obstacle\":false,"
+        "\"ai_enabled\":%s,\"ai_ready\":%s,\"ai_fault\":%s,"
+        "\"ai_prob\":%.3f,\"ai_ms\":%u,\"ai_model\":\"%s\"}",
         g_cameraReady ? "true" : "false",
         psramFound() ? "true" : "false",
         static_cast<unsigned>(ESP.getFreeHeap()),
@@ -363,7 +398,13 @@ static esp_err_t statusHandler(httpd_req_t *req) {
         static_cast<unsigned>(g_framesSent),
         static_cast<unsigned>(g_frameErrors),
         g_colorbarEnabled ? "true" : "false",
-        g_rgb565Swap ? "true" : "false"
+        g_rgb565Swap ? "true" : "false",
+        ai.enabled ? "true" : "false",
+        ai.ready ? "true" : "false",
+        ai.faultDetected ? "true" : "false",
+        ai.smoothProb,
+        static_cast<unsigned>(ai.inferenceMs),
+        ai.modelName ? ai.modelName : ""
     );
   }
 
@@ -497,6 +538,7 @@ static esp_err_t streamHandler(httpd_req_t *req) {
 
   char partHeader[128];
   Serial.println("[STREAM] Cliente conectado em /stream");
+  g_streamActive = true;
 
   // Descarta 1 frame potencialmente antigo acumulado no buffer antes de iniciar o envio
   if (camera_fb_t *stale = esp_camera_fb_get()) {
@@ -525,6 +567,11 @@ static esp_err_t streamHandler(httpd_req_t *req) {
       continue;
     }
     consecutiveSkips = 0;
+
+    // Submete o frame RGB565 válido de forma não-bloqueante para a task TinyML (sem decodificar JPEG!)
+    if (fb->format == PIXFORMAT_RGB565) {
+      tinymlSubmitRgb565Frame(fb->buf, fb->width, fb->height, g_rgb565Swap);
+    }
 
     uint8_t *jpgBuf = nullptr;
     size_t jpgLen = 0;
@@ -583,6 +630,7 @@ static esp_err_t streamHandler(httpd_req_t *req) {
     }
   }
 
+  g_streamActive = false;
   Serial.printf("[STREAM] Cliente desconectado após %u frames.\n",
                 static_cast<unsigned>(sessionFrames));
   return res;

@@ -3,6 +3,8 @@
 
 bool cameraInit();
 bool cameraIsReady();
+bool cameraIsStreaming();
+bool cameraGrabFrameForTinyMl();
 bool startCameraStreamServer();
 void cameraHandleSerialCommand(char cmd);
 

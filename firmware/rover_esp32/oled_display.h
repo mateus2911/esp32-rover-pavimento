@@ -13,6 +13,10 @@ struct OledStatus {
   bool obstacleStop;
   bool failsafeActive;
   int potholesDetected;
+  bool aiReady;
+  bool aiFault;
+  float aiProb;
+  uint32_t aiMs;
 };
 
 bool oledInit();

@@ -104,7 +104,37 @@
 #define SONAR_OBSTACLE_STOP_CM      15.0f // Distância para freio de segurança frontal
 #define SONAR_OBSTACLE_STOP_DEFAULT false // Desativado enquanto sonar estiver desligado
 
-// Intervalo de envio de telemetria via WebSocket para o backend Python
+// Intervalo de envio de telemetria via WebSocket para o painel embarcado
 #define TELEMETRY_INTERVAL_MS 250
+
+// =============================================================================
+// 6. TINYML EMBARCADO NA ESP32-S3 (INFERÊNCIA LOCAL SEM BACKEND)
+// =============================================================================
+// 1 = roda inferência TFLite Micro INT8 localmente na ESP32-S3
+// 0 = desativa IA local (volta ao modo passivo recebendo alertas externos via WS)
+#ifndef TINYML_ENABLED
+#define TINYML_ENABLED 1
+#endif
+
+// 0 = MobileNetV2 alpha=0.35 INT8 (632 KB, 84.4% acc, recomenda PSRAM)
+// 1 = MobileNetV1 alpha=0.25 INT8 (311 KB, 81.3% acc, mais rápida / roda sem PSRAM)
+#ifndef TINYML_MODEL_LITE
+#define TINYML_MODEL_LITE 0
+#endif
+
+// Aplica rotação de 90° horário no resize RGB565 -> 96x96 para casar com as fotos
+// 240x320 coletadas pelo painel web (rotDeg=90 em web_ui.h). Custo zero de RAM.
+#ifndef TINYML_ROTATE_90_CW
+#define TINYML_ROTATE_90_CW 1
+#endif
+
+// Limiar padrão de probabilidade [0.0..1.0] para acusar "FALHA DETECTADA"
+#define TINYML_FAULT_THRESHOLD 0.50f
+
+// Suavização exponencial (EMA) entre inferências consecutivas (1.0 = sem suavização)
+#define TINYML_EMA_ALPHA 0.55f
+
+// Intervalo (ms) para captura autônoma quando nenhum navegador está assistindo /stream
+#define TINYML_AUTONOMOUS_INTERVAL_MS 450
 
 #endif // ROVER_CONFIG_H
