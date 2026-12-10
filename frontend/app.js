@@ -20,6 +20,7 @@ const aiModelState = document.getElementById("ai-model-state");
 const faultsList = document.getElementById("faults-list");
 const faultsTotal = document.getElementById("faults-total");
 const clearFaultsBtn = document.getElementById("btn-clear-faults");
+const reloadModelBtn = document.getElementById("btn-reload-model");
 const sonarBrakeToggle = document.getElementById("toggle-sonar-brake");
 const sonarBrakeBadge = document.getElementById("sonar-brake-badge");
 
@@ -110,7 +111,8 @@ function renderFaultsList(data) {
   const currentCount = (data.current ?? []).length;
   if (currentCount > 0) {
     const top = data.current[0];
-    potholeAlert.textContent = `BURACO DETECTADO (${Math.round(top.confidence * 100)}%)`;
+    const lbl = String(top.label || "falha").toUpperCase();
+    potholeAlert.textContent = `${lbl} DETECTADO (${Math.round(top.confidence * 100)}%)`;
     potholeAlert.className = "badge alert-danger";
   } else {
     potholeAlert.textContent = "Pista Normal";
@@ -165,7 +167,16 @@ async function refreshStatusAndDetections() {
       const activeBackend = (data.detector_active || "off").toUpperCase();
       aiBadge.textContent = `IA: ${activeBackend}`;
       aiBadge.className = activeBackend === "OFF" ? "badge ai-off" : "badge ai-active";
-      aiModelState.textContent = data.model_loaded ? "ONNX Carregado" : "Fallback OpenCV";
+      if (data.model_loaded) {
+        const classes = Array.isArray(data.class_names) && data.class_names.length
+          ? ` (${data.class_names.join(", ")})`
+          : "";
+        aiModelState.textContent = `ONNX OK${classes}`;
+        aiModelState.title = "Modelo ONNX carregado e ativo.";
+      } else {
+        aiModelState.textContent = "Sem .onnx (OpenCV)";
+        aiModelState.title = data.model_error || "Arquivo .onnx não encontrado.";
+      }
 
       const fps = Number(data.fps ?? 0).toFixed(1);
       const inf = Number(data.inference_ms ?? 0).toFixed(1);
@@ -175,7 +186,7 @@ async function refreshStatusAndDetections() {
 
       if (!configSynced) {
         detectorModeSelect.value = data.detector_mode || "auto";
-        const pct = Math.round((data.confidence_threshold ?? 0.45) * 100);
+        const pct = Math.round((data.confidence_threshold ?? 0.40) * 100);
         confSlider.value = String(pct);
         confValue.textContent = `${pct}%`;
         const brakeEnabled = data.telemetry?.obstacle_stop_enabled ?? true;
@@ -209,6 +220,21 @@ async function applyDetectorConfig() {
     await refreshStatusAndDetections();
   } catch {
     // Ignora falha transitória
+  }
+}
+
+async function reloadDetectorModel() {
+  if (!reloadModelBtn) return;
+  reloadModelBtn.disabled = true;
+  reloadModelBtn.textContent = "Recarregando...";
+  try {
+    await fetch("/api/detector/reload", { method: "POST" });
+    await refreshStatusAndDetections();
+  } catch {
+    // Ignora falha transitória
+  } finally {
+    reloadModelBtn.disabled = false;
+    reloadModelBtn.textContent = "Recarregar Modelo (.onnx)";
   }
 }
 
@@ -336,6 +362,7 @@ confSlider.addEventListener("input", () => { confValue.textContent = `${confSlid
 confSlider.addEventListener("change", applyDetectorConfig);
 sonarBrakeToggle.addEventListener("change", applySonarBrake);
 clearFaultsBtn.addEventListener("click", clearFaultsHistory);
+reloadModelBtn?.addEventListener("click", reloadDetectorModel);
 
 refreshStatusAndDetections();
 setInterval(refreshStatusAndDetections, 1000);

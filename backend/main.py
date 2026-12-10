@@ -178,6 +178,7 @@ async def get_status():
         "detector_active": detector.active_backend,
         "model_loaded": detector.model_loaded,
         "model_error": detector.model_error,
+        "class_names": detector.class_names,
         "confidence_threshold": detector.confidence_threshold,
         "inference_ms": round(_latest_result.inference_ms, 2),
         "current_detections_count": len(_latest_result.detections),
@@ -191,6 +192,7 @@ async def get_detections():
         "detector_mode": detector.mode,
         "detector_active": detector.active_backend,
         "model_loaded": detector.model_loaded,
+        "class_names": detector.class_names,
         "confidence_threshold": detector.confidence_threshold,
         "inference_ms": round(_latest_result.inference_ms, 2),
         "current": [d.to_dict() for d in _latest_result.detections],
@@ -210,7 +212,53 @@ async def update_detector_config(payload: DetectorConfigUpdate):
         "detector_mode": detector.mode,
         "detector_active": detector.active_backend,
         "model_loaded": detector.model_loaded,
+        "class_names": detector.class_names,
         "confidence_threshold": detector.confidence_threshold,
+    }
+
+
+@app.post("/api/detector/reload")
+async def reload_detector_model():
+    """Recarrega ai/models/pavement_yolov8n.onnx do disco sem reiniciar o servidor."""
+    loaded = await asyncio.to_thread(detector.reload_model)
+    return {
+        "status": "ok" if loaded else "fallback",
+        "detector_mode": detector.mode,
+        "detector_active": detector.active_backend,
+        "model_loaded": detector.model_loaded,
+        "model_error": detector.model_error,
+        "class_names": detector.class_names,
+    }
+
+
+@app.post("/api/detect/image")
+async def detect_uploaded_image(request: Request, annotate: bool = False):
+    """Testa o detector em uma imagem JPEG/PNG enviada no corpo da requisição (sem precisar da ESP32)."""
+    raw_bytes = await request.body()
+    if not raw_bytes:
+        raise HTTPException(status_code=400, detail="Corpo da requisição vazio; envie os bytes da imagem.")
+
+    import numpy as np
+    from fastapi.responses import Response
+
+    arr = np.frombuffer(raw_bytes, dtype=np.uint8)
+    frame = cv2.imdecode(arr, cv2.IMREAD_COLOR)
+    if frame is None:
+        raise HTTPException(status_code=400, detail="Imagem inválida ou formato não suportado.")
+
+    result = await asyncio.to_thread(detector.detect, frame)
+    if annotate:
+        annotated = annotate_frame(frame, result)
+        ok, buf = cv2.imencode(".jpg", annotated)
+        if not ok:
+            raise HTTPException(status_code=500, detail="Falha ao codificar imagem anotada.")
+        return Response(content=buf.tobytes(), media_type="image/jpeg")
+
+    return {
+        "backend": result.backend,
+        "inference_ms": round(result.inference_ms, 2),
+        "count": len(result.detections),
+        "detections": [d.to_dict() for d in result.detections],
     }
 
 

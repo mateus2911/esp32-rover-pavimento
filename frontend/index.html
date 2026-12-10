@@ -10,11 +10,11 @@
   <header>
     <div>
       <h2>Rover de Inspeção de Pavimento</h2>
-      <small class="subtitle">ESP32-S3-WROOM-1 · OV7670 · L298N 4WD · Modo Captura</small>
+      <small class="subtitle">ESP32-S3-WROOM-1 · OV7670 · L298N 4WD · Detecção em Tempo Real (IA)</small>
     </div>
     <div class="status-group">
-      <span id="pothole-alert" class="badge alert-ok" hidden>Pista Normal</span>
-      <span id="ai-badge" class="badge ai-active" hidden>IA: ...</span>
+      <span id="pothole-alert" class="badge alert-ok">Pista Normal</span>
+      <span id="ai-badge" class="badge ai-active">IA: ...</span>
       <span id="mode-badge" class="badge mode-sim">Verificando...</span>
       <span id="ws-status" class="badge disconnected">WS Desconectado</span>
     </div>
@@ -29,7 +29,7 @@
         <span>Desempenho: <strong id="perf-readout">-- FPS</strong></span>
       </div>
 
-      <div class="faults-panel" hidden>
+      <div class="faults-panel">
         <div class="faults-header">
           <div>
             <strong>Falhas Detectadas</strong>
@@ -69,24 +69,28 @@
         </span>
       </label>
 
-      <div class="ai-panel" hidden>
+      <div class="ai-panel">
         <div class="dataset-header">
-          <span>Detector de Buracos</span>
-          <strong id="ai-model-state">Desligado</strong>
+          <span>Detector de Falhas (IA)</span>
+          <strong id="ai-model-state">Carregando...</strong>
         </div>
 
         <label class="field-label" for="detector-mode">Modo de Detecção:</label>
         <select id="detector-mode" class="select-input">
-          <option value="auto">Automático (ONNX → OpenCV)</option>
+          <option value="auto" selected>Automático (ONNX → OpenCV)</option>
           <option value="onnx">Somente ONNX (YOLO)</option>
           <option value="opencv">OpenCV (Visão Clássica)</option>
-          <option value="off" selected>Desligado (Vídeo Bruto)</option>
+          <option value="off">Desligado (Vídeo Bruto)</option>
         </select>
 
         <label class="field-label" for="conf-slider">
-          Limiar de Confiança: <strong id="conf-value">45%</strong>
+          Limiar de Confiança: <strong id="conf-value">40%</strong>
         </label>
-        <input type="range" id="conf-slider" min="15" max="95" value="45" />
+        <input type="range" id="conf-slider" min="15" max="95" value="40" />
+
+        <button id="btn-reload-model" type="button" class="btn-secondary" style="width: 100%; margin-top: 6px;">
+          Recarregar Modelo (.onnx)
+        </button>
       </div>
 
       <div class="dataset-panel">

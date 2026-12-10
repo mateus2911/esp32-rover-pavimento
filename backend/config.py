@@ -22,7 +22,7 @@ class Settings(BaseSettings):
     camera_rotation: int = 90
     model_path: Path = Path("ai/models/pavement_yolov8n.onnx")
     detector_mode: Literal["auto", "onnx", "opencv", "off"] = "auto"
-    confidence_threshold: float = Field(default=0.45, ge=0.0, le=1.0)
+    confidence_threshold: float = Field(default=0.40, ge=0.0, le=1.0)
     iou_threshold: float = Field(default=0.45, ge=0.0, le=1.0)
     class_names: str = "buraco,rachadura"
     capture_dir: Path = Path("ai/dataset/raw")

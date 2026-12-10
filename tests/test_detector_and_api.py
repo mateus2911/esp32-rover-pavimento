@@ -123,5 +123,53 @@ def test_detector_and_sonar_api_endpoints():
         assert client.get("/api/status").json()["telemetry"]["obstacle_stop_enabled"] is False
 
         # Restaura padrões
-        client.post("/api/detector/config", json={"mode": "auto", "confidence_threshold": 0.45})
+        client.post("/api/detector/config", json={"mode": "auto", "confidence_threshold": 0.40})
         client.post("/api/sonar/obstacle_stop", json={"enabled": True})
+
+
+def test_detector_reload_and_detect_image_endpoints():
+    with TestClient(main.app) as client:
+        # Recarrega modelo em disco sem erro (funciona com ou sem .onnx presente)
+        reload_resp = client.post("/api/detector/reload")
+        assert reload_resp.status_code == 200
+        reload_data = reload_resp.json()
+        assert reload_data["status"] in ("ok", "fallback")
+        assert isinstance(reload_data["class_names"], list)
+
+        # Força modo opencv para teste determinístico em frame simulado com buraco
+        client.post("/api/detector/config", json={"mode": "opencv", "confidence_threshold": 0.35})
+        sim = VideoStreamManager(simulation_mode=True)
+        frame = sim._generate_simulated_frame(30)
+        ok, buf = cv2.imencode(".jpg", frame)
+        assert ok
+
+        # Modo JSON
+        json_resp = client.post(
+            "/api/detect/image",
+            content=buf.tobytes(),
+            headers={"Content-Type": "image/jpeg"},
+        )
+        assert json_resp.status_code == 200
+        payload = json_resp.json()
+        assert payload["backend"] == "opencv"
+        assert payload["count"] >= 1
+        assert payload["detections"][0]["label"] == "buraco"
+
+        # Modo imagem anotada (?annotate=true)
+        img_resp = client.post(
+            "/api/detect/image?annotate=true",
+            content=buf.tobytes(),
+            headers={"Content-Type": "image/jpeg"},
+        )
+        assert img_resp.status_code == 200
+        assert img_resp.headers["content-type"].startswith("image/jpeg")
+        decoded = cv2.imdecode(np.frombuffer(img_resp.content, dtype=np.uint8), cv2.IMREAD_COLOR)
+        assert decoded is not None and decoded.shape == frame.shape
+
+        # Corpo vazio retorna 400
+        bad_resp = client.post("/api/detect/image", content=b"")
+        assert bad_resp.status_code == 400
+
+        # Restaura padrão
+        client.post("/api/detector/config", json={"mode": "auto", "confidence_threshold": 0.40})
+

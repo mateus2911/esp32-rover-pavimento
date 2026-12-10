@@ -101,6 +101,17 @@ class PotholeDetector:
             # mode == "auto"
             return "onnx" if self._session is not None else "opencv"
 
+    @property
+    def class_names(self) -> list[str]:
+        with self._lock:
+            return list(self._class_names)
+
+    def reload_model(self) -> bool:
+        """Recarrega o arquivo .onnx do disco (útil após substituir o modelo treinado)."""
+        with self._lock:
+            self._load_onnx_if_available()
+            return self._session is not None
+
     def set_config(
         self,
         mode: DetectorMode | None = None,
