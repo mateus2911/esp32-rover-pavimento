@@ -228,7 +228,7 @@ function tsName(){
 
 function captureBlob(cb){
   if (!camOk){ setMsg('Aguardando vídeo da câmera...'); return; }
-  canvas.toBlob(blob => { if (blob) cb(blob); }, 'image/jpeg', 0.88);
+  canvas.toBlob(blob => { if (blob) cb(blob); }, 'image/jpeg', 0.95);
 }
 
 function triggerDownload(blob, filename){

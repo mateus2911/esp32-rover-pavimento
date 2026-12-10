@@ -68,8 +68,10 @@
 #define CAMERA_FRAME_SIZE_DRAM  FRAMESIZE_QQVGA
 
 // Qualidade do conversor frame2jpg (escala 1..100, MAIOR = melhor qualidade)
-// 48 mantém ótima nitidez em QVGA, acelera frame2jpg e reduz tráfego TCP para mais FPS
-#define CAMERA_SW_JPEG_QUALITY 48
+// 64 melhora a nitidez de bordas/falhas mantendo frames compactos (~9-10 KB) para evitar rajadas TCP longas sobre o DMA
+#define CAMERA_SW_JPEG_QUALITY      64
+// Qualidade mais alta para capturas avulsas (/capture)
+#define CAMERA_CAPTURE_JPEG_QUALITY 80
 
 // Quantidade de frames descartados no boot para estabilizar AWB/AEC da OV7670
 #define CAMERA_WARMUP_FRAMES 6

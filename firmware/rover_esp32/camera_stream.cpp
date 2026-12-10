@@ -299,7 +299,8 @@ static bool isGlitchedRgb565Frame(const camera_fb_t *fb) {
   return false;
 }
 
-static bool frameToJpegBuffer(camera_fb_t *fb, uint8_t **outBuf, size_t *outLen, bool *mustFree) {
+static bool frameToJpegBuffer(camera_fb_t *fb, uint8_t **outBuf, size_t *outLen, bool *mustFree,
+                              uint8_t quality = CAMERA_SW_JPEG_QUALITY) {
   if (fb->format == PIXFORMAT_JPEG) {
     *outBuf = fb->buf;
     *outLen = fb->len;
@@ -307,7 +308,7 @@ static bool frameToJpegBuffer(camera_fb_t *fb, uint8_t **outBuf, size_t *outLen,
     return true;
   }
 
-  bool ok = frame2jpg(fb, CAMERA_SW_JPEG_QUALITY, outBuf, outLen);
+  bool ok = frame2jpg(fb, quality, outBuf, outLen);
   *mustFree = ok;
   return ok;
 }
@@ -444,16 +445,25 @@ static esp_err_t captureHandler(httpd_req_t *req) {
     return ESP_FAIL;
   }
 
-  camera_fb_t *fb = esp_camera_fb_get();
-  if (!fb) {
-    httpd_resp_send_500(req);
-    return ESP_FAIL;
+  camera_fb_t *fb = nullptr;
+  for (int attempt = 0; attempt < 2; ++attempt) {
+    fb = esp_camera_fb_get();
+    if (!fb) {
+      httpd_resp_send_500(req);
+      return ESP_FAIL;
+    }
+    if (attempt == 0 && isGlitchedRgb565Frame(fb)) {
+      esp_camera_fb_return(fb);
+      fb = nullptr;
+      continue;
+    }
+    break;
   }
 
   uint8_t *jpgBuf = nullptr;
   size_t jpgLen = 0;
   bool mustFree = false;
-  if (!frameToJpegBuffer(fb, &jpgBuf, &jpgLen, &mustFree)) {
+  if (!frameToJpegBuffer(fb, &jpgBuf, &jpgLen, &mustFree, CAMERA_CAPTURE_JPEG_QUALITY)) {
     esp_camera_fb_return(fb);
     httpd_resp_send_500(req);
     return ESP_FAIL;
