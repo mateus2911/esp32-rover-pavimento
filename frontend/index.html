@@ -2,20 +2,44 @@
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8" />
-  <title>Rover Pavimento — Painel de Controle</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Rover Pavimento — Painel de Controle &amp; IA</title>
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
   <header>
-    <h2>Rover de Inspeção de Pavimento</h2>
-    <span id="ws-status" class="badge disconnected">WS Desconectado</span>
+    <div>
+      <h2>Rover de Inspeção de Pavimento</h2>
+      <small class="subtitle">ESP32-S3-WROOM-1 · OV7670 · L298N 4WD · Modo Captura</small>
+    </div>
+    <div class="status-group">
+      <span id="pothole-alert" class="badge alert-ok" hidden>Pista Normal</span>
+      <span id="ai-badge" class="badge ai-active" hidden>IA: ...</span>
+      <span id="mode-badge" class="badge mode-sim">Verificando...</span>
+      <span id="ws-status" class="badge disconnected">WS Desconectado</span>
+    </div>
   </header>
 
   <main class="dashboard">
     <section class="video-panel">
-      <img src="/video_feed" alt="Stream de Vídeo" />
+      <img src="/video_feed" alt="Stream de Vídeo da Câmera" />
       <div class="telemetry">
         <span>Motores: <strong id="motor-readout">L: 0 | R: 0</strong></span>
+        <span hidden>Sonar: <strong id="sonar-readout">--</strong></span>
+        <span>Desempenho: <strong id="perf-readout">-- FPS</strong></span>
+      </div>
+
+      <div class="faults-panel" hidden>
+        <div class="faults-header">
+          <div>
+            <strong>Falhas Detectadas</strong>
+            <span id="faults-total" class="faults-counter">0 eventos</span>
+          </div>
+          <button id="btn-clear-faults" type="button" class="btn-secondary">Limpar Lista</button>
+        </div>
+        <ul id="faults-list" class="faults-list">
+          <li class="fault-empty">Nenhuma falha registrada ainda.</li>
+        </ul>
       </div>
     </section>
 
@@ -34,11 +58,44 @@
 
       <button id="btn-estop" class="btn-estop">PARADA DE EMERGÊNCIA (ESPAÇO)</button>
 
+      <label class="capture-switch-row" for="toggle-sonar-brake" hidden>
+        <span class="switch-label-text">
+          Freio Automático (Sonar)
+          <small id="sonar-brake-badge" class="capture-badge on">ATIVO</small>
+        </span>
+        <span class="switch">
+          <input type="checkbox" id="toggle-sonar-brake" />
+          <span class="slider"></span>
+        </span>
+      </label>
+
+      <div class="ai-panel" hidden>
+        <div class="dataset-header">
+          <span>Detector de Buracos</span>
+          <strong id="ai-model-state">Desligado</strong>
+        </div>
+
+        <label class="field-label" for="detector-mode">Modo de Detecção:</label>
+        <select id="detector-mode" class="select-input">
+          <option value="auto">Automático (ONNX → OpenCV)</option>
+          <option value="onnx">Somente ONNX (YOLO)</option>
+          <option value="opencv">OpenCV (Visão Clássica)</option>
+          <option value="off" selected>Desligado (Vídeo Bruto)</option>
+        </select>
+
+        <label class="field-label" for="conf-slider">
+          Limiar de Confiança: <strong id="conf-value">45%</strong>
+        </label>
+        <input type="range" id="conf-slider" min="15" max="95" value="45" />
+      </div>
+
       <div class="dataset-panel">
         <div class="dataset-header">
           <span>Dataset (<code title="Pasta de destino">ai/dataset/raw</code>)</span>
           <strong id="capture-count">0 fotos</strong>
         </div>
+
+        <button id="btn-snap" type="button" class="btn-snap">Tirar Foto Agora (F)</button>
 
         <label class="capture-switch-row" for="toggle-capture">
           <span class="switch-label-text">
@@ -51,7 +108,7 @@
           </span>
         </label>
 
-        <p id="capture-status" class="capture-status">Ative a chave (ou pressione C) para capturar 3 imagens/s.</p>
+        <p id="capture-status" class="capture-status">Pressione F para foto avulsa ou C para capturar 3 imagens/s.</p>
       </div>
     </section>
   </main>

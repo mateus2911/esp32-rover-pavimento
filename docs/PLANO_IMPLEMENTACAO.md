@@ -70,27 +70,23 @@ Se o grupo seguir estes **3 combinados** desde o começo, o código de cada pess
 - [ ] **A3.** Mapear os pinos da **ESP32-WROVER-DEV + DCX OV2640 v2** e escolher GPIOs livres para a Ponte H (nunca usar `GPIO 16/17` da PSRAM nem `GPIO 34–39` que são somente entrada).
 - [ ] **A4.** Construir suporte fixo para a câmera inclinada para o chão (~30° a 45°) à frente do carrinho.
 
-### Frente B — Firmware da ESP32 (`firmware/`)
-- [ ] **B1.** Configurar o projeto na IDE escolhida (PlatformIO no VS Code ou Arduino IDE) com suporte a PSRAM (`BOARD_HAS_PSRAM`).
-- [ ] **B2.** Implementar inicialização da câmera OV2640 + Wi-Fi (SoftAP criando rede própria ou STA em hotspot) + servidor de stream MJPEG na porta `81`.
-- [ ] **B3.** Testar o stream de vídeo isolado no navegador antes de ligar os motores.
-- [ ] **B4.** Implementar servidor WebSocket na porta `82`, controle PWM dos motores (`ledcWrite`) e *failsafe* de 500 ms.
+### Frente B — Firmware da ESP32-S3 (`firmware/`)
+- [x] **B1.** Configurar o projeto PlatformIO/Arduino para **ESP32-S3-WROOM-1** (`qio_opi`, `qio_qspi` e `nopsram`).
+- [x] **B2.** Implementar inicialização da câmera externa **OV7670** (RGB565 → software `frame2jpg`, XCLK 10 MHz, SCCB em `I2C_NUM_1`) + Wi-Fi SoftAP + servidor HTTP/MJPEG na porta `81` (`/stream`, `/capture`, `/status`).
+- [ ] **B3.** Testar o stream de vídeo isolado no navegador com a placa física conectada antes de ligar os motores.
+- [x] **B4.** Implementar servidor WebSocket na porta `82`, controle PWM 4 pinos da L298N (`GPIO 11..14`), leitura do sonar (`GPIO 21`), display OLED (`GPIO 8/9`) e *failsafe* de 500 ms.
 
 ### Frente C — Backend Python e Interface Web (`backend/` e `frontend/`)
-- [x] **C1.** Criar servidor **FastAPI** inicial com um **modo simulação** (gerando frames falsos com OpenCV) para testar a interface mesmo sem a ESP32 pronta *(configuração via `.env` com `pydantic-settings` implementada)*.
-- [x] **C2.** Implementar captura contínua do stream MJPEG da ESP32 em thread separada (mantendo apenas o último frame, com `CAP_PROP_BUFFERSIZE=1` e reconexão automática).
-- [ ] **C3.** Criar rota de streaming anotado (`/video_feed`), WebSocket de controle (`/ws/control`), botão de parada de emergência e endpoint para salvar fotos brutas em `ai/dataset/raw/`.
-  - [x] Rota `/video_feed` (com encerramento limpo ao desconectar), `/ws/control` + ponte WebSocket persistente para a ESP32 (`RoverBridge`), parada de emergência e captura de dataset (`POST /api/capture`, `GET /api/captures` a 3 img/s).
-  - [ ] Anotação de bounding boxes/classes no `/video_feed` *(depende da integração do modelo `.onnx` em D4)*.
-- [ ] **C4.** Construir a interface Web (`index.html`, `styles.css`, `app.js`) com vídeo ao vivo, controles por teclado (`W/A/S/D`), botões na tela, slider de velocidade e lista de falhas detectadas.
-  - [x] Vídeo ao vivo, controles `W/A/S/D`, botões na tela, slider de velocidade, parada de emergência (`Espaço`) e chave de captura contínua de dataset (3 img/s, atalho `C`).
-  - [ ] Lista de falhas detectadas *(depende da integração do modelo `.onnx` em D4)*.
+- [x] **C1.** Criar servidor **FastAPI** inicial com um **modo simulação** (pista sintética com buraco simulado) para testar a interface mesmo sem a ESP32-S3 pronta *(configuração via `.env` com `pydantic-settings` implementada)*.
+- [x] **C2.** Implementar captura contínua do stream MJPEG da ESP32-S3 em thread separada (mantendo apenas o último frame, com `CAP_PROP_BUFFERSIZE=1` e reconexão automática).
+- [x] **C3.** Criar rota de streaming anotado (`/video_feed`), WebSocket de controle (`/ws/control`), telemetria do sonar, parada de emergência, endpoints de detecção (`/api/detections`, `/api/detector/config`) e captura de fotos brutas em `ai/dataset/raw/`.
+- [x] **C4.** Construir a interface Web (`index.html`, `styles.css`, `app.js`) com vídeo anotado ao vivo, controles `W/A/S/D`, botões na tela, slider de velocidade, parada de emergência (`Espaço`), freio sonar, seletor/limiar de IA, lista de falhas detectadas e captura de dataset (`F` / `C`).
 
 ### Frente D — Inteligência Artificial e Dataset (`ai/`)
-- [ ] **D1.** Estruturar notebook de treino (ex.: Google Colab com GPU gratuita) usando **YOLOv8n** ou **YOLO11n** e testar exportação para `.onnx` (`imgsz=320`).
+- [x] **D1.** Estruturar script de treino/exportação ONNX (`ai/train_yolo.py`) para **YOLOv8n** / **YOLO11n** (`imgsz=320`) e motor híbrido `backend/detector.py` (ONNX Runtime + fallback OpenCV clássico imediato).
 - [ ] **D2.** Coletar de 200 a 500 imagens reais do pavimento da faculdade usando o próprio carrinho (incluir fotos sem defeitos, com sombras, folhas e diferentes iluminações).
-- [ ] **D3.** Rotular as imagens (ex.: Roboflow ou CVAT) com as classes definidas (`rachadura`, `buraco`, etc.).
-- [ ] **D4.** Treinar o modelo definitivo, exportar para `.onnx`, colocar em `ai/models/` e integrar no backend com `onnxruntime`.
+- [ ] **D3.** Rotular as imagens (ex.: Roboflow ou CVAT) com as classes definidas (`buraco`, `rachadura`).
+- [ ] **D4.** Treinar o modelo definitivo, exportar para `ai/models/pavement_yolov8n.onnx` (o backend já carrega automaticamente via `onnxruntime` assim que o arquivo estiver presente).
 
 ---
 
