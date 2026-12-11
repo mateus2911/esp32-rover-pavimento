@@ -84,17 +84,17 @@ h1{font-size:1.05rem;margin:0}
     </div>
     <div class="barwrap">
       <div id="aiBar" class="barfill"></div>
-      <div id="aiThrMark" class="barthr"></div>
+      <div id="aiThrMark" class="barthr" style="left:25%"></div>
     </div>
     <div class="row meta">
       <span id="aiModelTxt">Modelo: --</span>
       <span id="aiEventsTxt">Alertas: 0</span>
     </div>
     <div class="row" style="font-size:.82rem">
-      <span>Limiar de falha: <strong id="thrVal">50%</strong></span>
+      <span>Limiar de falha: <strong id="thrVal">25%</strong></span>
       <button id="beepBtn" class="btn sec" type="button">Som Alerta: OFF</button>
     </div>
-    <input id="thr" class="slider" type="range" min="25" max="85" value="50">
+    <input id="thr" class="slider" type="range" min="15" max="85" value="25">
   </div>
 
   <div class="row meta">

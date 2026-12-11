@@ -4,16 +4,16 @@ Esta branch (`tinyml-esp32`) executa a **detecção de falhas no pavimento 100% 
 
 ### O que roda na ESP32-S3
 1. **Inferência TinyML INT8 embarcada** ([tinyml_detector.cpp](rover_esp32/tinyml_detector.cpp)):
-   - Consome o framebuffer `RGB565` bruto da OV7670 diretamente antes do `frame2jpg()` (sem decodificar JPEG), aplicando redimensionamento para `96×96 int8` com rotação de `90°` no próprio índice (custo zero de RAM).
+   - Consome o framebuffer `RGB565` bruto da OV7670 diretamente antes do `frame2jpg()` (sem decodificar JPEG), aplicando redimensionamento para `96×96 int8` na orientação nativa `320×240` (`TINYML_ROTATE_90_CW=0`, compatível com o dataset `split`).
    - Roda em uma task FreeRTOS dedicada de baixa prioridade no **Core 0**, mantendo o `loop()`, o WebSocket e o failsafe de 500 ms determinísticos no **Core 1**.
-   - Dois modelos treinados no dataset de 250 fotos já inclusos em Flash:
-     - **Padrão (`TINYML_MODEL_LITE=0`)**: `MobileNetV2 α=0.35 INT8` (`632 KB`, **84,4% acurácia / F1 86,8%** na validação) — recomendado para placas com PSRAM (`R8`/`R2`).
-     - **Lite (`TINYML_MODEL_LITE=1`)**: `MobileNetV1 α=0.25 INT8` (`311 KB`, **81,3% acurácia / F1 83,3%**, ~2× mais rápida) — roda até sem PSRAM.
+   - Dois modelos treinados no dataset `split` (709 fotos) já inclusos em Flash:
+     - **Padrão (`TINYML_MODEL_LITE=1`)**: `MobileNetV1 α=0.25 INT8` (`308 KB`, **94,6% val / 89,3% test**, ~2× mais rápida e roda com ou sem PSRAM).
+     - **Alternativa (`TINYML_MODEL_LITE=0`)**: `MobileNetV2 α=0.35 INT8` (`627 KB`, **93,8% val / 87,5% test** — recomendada com PSRAM).
 2. **Painel Web Mobile embarcado** (`http://192.168.4.1/`, [web_ui.h](rover_esp32/web_ui.h)):
    - Basta conectar o celular ou PC na rede Wi-Fi **`RoverPavimento`** (senha `12345678`) e abrir `http://192.168.4.1/`.
-   - Exibe vídeo ao vivo da OV7670, borda + selo de alerta em tempo real (**`FALHA DETECTADA`** / **`PISTA NORMAL`**), barra de probabilidade, latência (`ms`), controle de limiar ao vivo (`25%..85%`), alerta sonoro opcional, controle D-Pad/WASD dos motores e captura de novas fotos em ZIP.
+   - Exibe vídeo ao vivo da OV7670, borda + selo de alerta em tempo real (**`FALHA DETECTADA`** / **`PISTA NORMAL`**), barra de probabilidade, latência (`ms`), controle de limiar ao vivo (`15%..85%`, padrão `25%`), alerta sonoro opcional, controle D-Pad/WASD dos motores e captura de novas fotos em ZIP.
 3. **Stream de vídeo MJPEG** em `http://192.168.4.1:81/stream`, foto avulsa em `/capture` e diagnóstico JSON (incluindo métricas da IA) em `/status`.
-4. **Servidor WebSocket** na porta `82` (`ws://192.168.4.1:82`) recebendo comandos de motores `{"left": -255..255, "right": -255..255}` e ajuste de limiar `{"ai_threshold": 25..85}`, transmitindo telemetria + resultado da IA a cada `250 ms`.
+4. **Servidor WebSocket** na porta `82` (`ws://192.168.4.1:82`) recebendo comandos de motores `{"left": -255..255, "right": -255..255}` e ajuste de limiar `{"ai_threshold": 15..85}`, transmitindo telemetria + resultado da IA a cada `250 ms`.
 5. **Display OLED I2C (SSD1306)** exibindo IP, status da câmera/WS, motores e alerta local da IA (`! FALHA PISO 88% !` ou `IA:Normal 14% 180ms`), inclusive de forma autônoma quando nenhum navegador está conectado.
 6. **Failsafe automático de 500 ms** + proteção de sonar (quando ativado).
 
@@ -41,17 +41,17 @@ Esta branch (`tinyml-esp32`) executa a **detecção de falhas no pavimento 100% 
 
 ## 2. Como Compilar e Gravar (PlatformIO)
 
-O arquivo [platformio.ini](platformio.ini) oferece 4 ambientes prontos com TinyML embarcado:
+O arquivo [platformio.ini](platformio.ini) oferece ambientes prontos com TinyML embarcado:
 
-- **Padrão — Octal PSRAM (`N4R8`, `N8R8`, `N16R8`) + `MobileNetV2 α=0.35 INT8` (melhor acurácia, 84,4%)**:
+- **Padrão — Octal PSRAM (`N4R8`, `N8R8`, `N16R8`) + `MobileNetV1 α=0.25 INT8` (94,6% val / 89,3% test)**:
   ```bash
   pio run -d firmware -e esp32-s3-wroom-1 -t upload
   ```
-- **Rápido — Octal PSRAM + `MobileNetV1 α=0.25 INT8` (~2× mais rápido, 81,3%)**:
+- **Alternativa — Octal PSRAM + `MobileNetV2 α=0.35 INT8` (93,8% val / 87,5% test)**:
   ```bash
-  pio run -d firmware -e esp32-s3-wroom-1-lite -t upload
+  pio run -d firmware -e esp32-s3-wroom-1-v2 -t upload
   ```
-- **Quad PSRAM 2 MB (`N4R2`, `N8R2`, `N16R2`) + `MobileNetV2 α=0.35 INT8`**:
+- **Quad PSRAM 2 MB (`N4R2`, `N8R2`, `N16R2`) + `MobileNetV1 α=0.25 INT8`**:
   ```bash
   pio run -d firmware -e esp32-s3-wroom-1-qspi -t upload
   ```

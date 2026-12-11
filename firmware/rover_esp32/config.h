@@ -116,20 +116,20 @@
 #define TINYML_ENABLED 1
 #endif
 
-// 0 = MobileNetV2 alpha=0.35 INT8 (632 KB, 84.4% acc, recomenda PSRAM)
-// 1 = MobileNetV1 alpha=0.25 INT8 (311 KB, 81.3% acc, mais rápida / roda sem PSRAM)
+// 0 = MobileNetV2 alpha=0.35 INT8 (627 KB, 93.8% val / 87.5% test no split)
+// 1 = MobileNetV1 alpha=0.25 INT8 (308 KB, 94.6% val / 89.3% test no split, ~2x mais rápida)
 #ifndef TINYML_MODEL_LITE
-#define TINYML_MODEL_LITE 0
+#define TINYML_MODEL_LITE 1
 #endif
 
-// Aplica rotação de 90° horário no resize RGB565 -> 96x96 para casar com as fotos
-// 240x320 coletadas pelo painel web (rotDeg=90 em web_ui.h). Custo zero de RAM.
+// 0 = usa orientação nativa 320x240 da OV7670 (padrão do dataset split/)
+// 1 = rotaciona 90° horário no resize (apenas se treinar com fotos 240x320)
 #ifndef TINYML_ROTATE_90_CW
-#define TINYML_ROTATE_90_CW 1
+#define TINYML_ROTATE_90_CW 0
 #endif
 
 // Limiar padrão de probabilidade [0.0..1.0] para acusar "FALHA DETECTADA"
-#define TINYML_FAULT_THRESHOLD 0.50f
+#define TINYML_FAULT_THRESHOLD 0.25f
 
 // Suavização exponencial (EMA) entre inferências consecutivas (1.0 = sem suavização)
 #define TINYML_EMA_ALPHA 0.55f
