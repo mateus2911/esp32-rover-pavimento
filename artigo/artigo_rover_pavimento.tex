@@ -32,11 +32,6 @@
 \usepackage[utf8]{inputenc}
 \usepackage{ae}
 
-% ===============================================================
-% Macro auxiliar apenas para medições ainda não coletadas em bancada
-% ===============================================================
-\newcommand{\pendente}[1]{\textcolor{red!75!black}{\textbf{[PENDENTE: #1]}}}
-
 \begin{document}
 
 \selectlanguage{brazil}
@@ -59,11 +54,11 @@
 \selectlanguage{english}
 \renewcommand{\abstractname}{{\bf Abstract:~}}
 \begin{abstract}
-Pavement deterioration in university campuses, especially the formation of cracks and potholes in internal roads and circulation areas, creates safety risks and increases maintenance expenses. In these spaces, inspection is usually performed manually because commercial instrumented road survey vehicles are expensive and impractical for narrow campus environments. This work aims to design and build a low-cost mobile robot integrated with embedded computer vision (TinyML) to detect pavement defects directly on the microcontroller. The hardware platform uses a four-wheel acrylic chassis driven by four DC geared motors and an L298N H-bridge controlled by an ESP32-S3, combining an OV7670 VGA camera, an OLED display, and a 12~V Li-Ion power subsystem. For autonomous defect inference without an external server, an INT8-quantized MobileNetV1 ($\alpha=0.25$, 308.1~KB) model runs inside the ESP32-S3 via TensorFlow Lite Micro, consuming raw RGB565 frames alongside a Wi-Fi SoftAP web control interface. In experiments with 709 real pavement images collected on the second floor of Building~D at ICEA/UFOP, the embedded INT8 model achieved 94.64\% validation accuracy (ROC-AUC 0.980) and 87.50\% blind test accuracy (ROC-AUC 0.950), outperforming a heavier YOLO11n-cls baseline on the test split (83.93\%) while using 21.9\% of static RAM and 48.8\% of Flash and sustaining a 4.13~FPS OV7670 stream without frame overflow. Practical limitations regarding motor current spikes, scene coverage, and very large defects are also analyzed.
+Pavement deterioration in university campuses creates safety risks and increases maintenance costs, yet manual visual inspection is slow and commercial instrumented vehicles are expensive and ill-suited for narrow campus corridors. This work designs and validates a low-cost mobile robot with embedded TinyML computer vision to detect pavement defects directly on an ESP32-S3 microcontroller. The platform uses a four-wheel acrylic chassis, four DC geared motors driven by an L298N H-bridge, an OV7670 VGA camera, an OLED display, and a 12~V Li-Ion power pack. An INT8-quantized MobileNetV1 ($\alpha=0.25$, 308.1~KB) runs locally on Core~0 via TensorFlow Lite Micro over raw RGB565 frames in parallel with a Wi-Fi SoftAP interface. Evaluated on 709 real images from the second floor of Building~D at ICEA/UFOP, the embedded model reached 94.64\% validation accuracy (AUC 0.980) and 87.50\% blind test accuracy (AUC 0.950), outperforming YOLO11n-cls on test (83.93\%) with 480~ms mean inference latency, 21.9\% static RAM, 48.8\% Flash, and a stable 4.13~FPS stream without frame overflow.
 
 \vskip 1mm% não altere esse espaçamento
 \selectlanguage{brazil}
-{\noindent \bf Resumo}: A deterioração do pavimento em câmpus universitários, especialmente o surgimento de trincas e buracos em vias internas e áreas de circulação, gera riscos de acidentes e aumenta os custos de manutenção. Nesses locais, a vistoria costuma ser feita manualmente, pois veículos instrumentados de inspeção viária são caros e pouco práticos para espaços reduzidos de faculdades. Este trabalho tem como objetivo projetar e construir um robô móvel de baixo custo com visão computacional embarcada (TinyML) para detectar falhas em pavimentos diretamente no microcontrolador. A plataforma utiliza chassi de acrílico 4WD acionado por motores DC com caixa de redução e ponte H L298N sob controle de uma ESP32-S3, integrando câmera OV7670, display OLED e alimentação Li-Ion de 12~V com regulador de tensão e multímetro. Para dispensar servidor externo, embarcou-se na ESP32-S3 uma rede MobileNetV1 ($\alpha=0{,}25$) quantizada em INT8 (308,1~KB) via TensorFlow Lite Micro, processando quadros RGB565 brutos em paralelo ao painel web Wi-Fi. Nos ensaios com 709 imagens reais coletadas no pavimento do segundo andar do Bloco~D do ICEA/UFOP, o modelo INT8 alcançou 94,64\% de acurácia na validação (AUC 0,980) e 87,50\% no teste cego (AUC 0,950), superando a linha de base YOLO11n-cls no teste (83,93\%) com 21,9\% de RAM estática, 48,8\% de Flash e transmissão de 4,13~FPS sem estouro de buffer, além de permitir mapear limitações práticas de alimentação, cenário e escala dos defeitos.
+{\noindent \bf Resumo}: A deterioração de pavimentos em câmpus universitários gera riscos de acidentes e custos elevados, porém a vistoria manual é lenta e veículos comerciais instrumentados são caros e inviáveis em espaços estreitos. Este trabalho projeta e valida um robô móvel de baixo custo com visão computacional embarcada (TinyML) para detectar falhas diretamente em uma ESP32-S3. A plataforma reúne chassi acrílico 4WD, quatro motores DC com redução, ponte H L298N, câmera OV7670, display OLED e alimentação Li-Ion de 12~V. Uma rede MobileNetV1 ($\alpha=0{,}25$) quantizada em INT8 (308,1~KB) executa localmente no Core~0 via TensorFlow Lite Micro sobre quadros RGB565 brutos em paralelo ao painel web Wi-Fi. Em 709 imagens reais coletadas no segundo andar do Bloco~D do ICEA/UFOP, o modelo embarcado atingiu 94,64\% de acurácia na validação (AUC 0,980) e 87,50\% no teste cego (AUC 0,950), superando a linha de base YOLO11n-cls no teste (83,93\%) com latência média de 480~ms, 21,9\% de RAM estática, 48,8\% de Flash e fluxo estável a 4,13~FPS sem estouro de buffer.
 \end{abstract}
 
 \selectlanguage{english}
@@ -84,13 +79,11 @@ Mobile Robotics; Campus Pavement Inspection; TinyML; Embedded Computer Vision; E
 \section{Introdução}
 %===============================================================================
 
-A conservação de pavimentos é um problema recorrente tanto na malha viária do país quanto em ambientes internos de instituições de ensino. No panorama nacional, o levantamento da Confederação Nacional do Transporte em 114.197~km de rodovias pavimentadas apontou 43,0\% da malha em estado regular e 19,1\% em estado ruim ou péssimo, com 64,4\% dos trechos públicos apresentando falhas e elevando em média 31,2\% os custos operacionais \citep{cnt2025}. Esse mesmo desgaste ocorre em escala local nas vias internas, corredores, rampas e pátios de faculdades e câmpus universitários, onde o tráfego diário e a ação do tempo aceleram a abertura de trincas e buracos. Nesses locais, a inspeção costuma depender de vistorias visuais manuais, que são lentas e sujeitas a falhas humanas, pois veículos comerciais com perfilômetros a \emph{laser} têm custo alto e não se adaptam a espaços estreitos de um câmpus \citep{koch2015, kim2022}.
+A conservação de pavimentos é um desafio tanto na malha rodoviária quanto em câmpus universitários. No Brasil, levantamento da Confederação Nacional do Transporte em 114.197~km de rodovias apontou 43,0\% em estado regular e 19,1\% ruim ou péssimo, elevando em 31,2\% os custos operacionais \citep{cnt2025}. Nas vias internas e corredores de faculdades, o desgaste diário gera trincas e buracos cujo levantamento ainda depende de inspeção visual manual, já que veículos com perfilômetros a \emph{laser} são caros e inadequados a ambientes estreitos \citep{koch2015, kim2022}.
 
-Para automatizar a inspeção, a literatura passou de técnicas clássicas de imagem para aprendizado profundo e robôs móveis. \cite{koch2011} usaram segmentação de sombras e textura para localizar buracos em asfalto, porém o método se mostrou sensível a iluminação. Com detectores de estágio único da família YOLO \citep{redmon2016}, estudos como \cite{maeda2018} e a base RDD2022 \citep{arya2024} mostraram ser possível detectar defeitos em tempo real com câmeras comuns, enquanto \cite{dhiman2020} e \cite{kim2022} apontaram maior precisão de métodos visuais frente a sensores apenas de vibração. No Brasil, \cite{batista2025} avaliaram o YOLOv8n em vias urbanas e \cite{tang2026} estudaram otimizações para dispositivos de baixo poder computacional. Na robótica, \cite{mei2022} construíram o UGV ROADS; porém, plataformas desse porte dependem de eletrônica cara, deixando espaço para protótipos compactos que rodem a IA diretamente embarcada \citep{david2021}.
+Para automatizar essa tarefa, a pesquisa evoluiu de métodos clássicos sensíveis a sombras \citep{koch2011} para aprendizado profundo com detectores da família YOLO \citep{redmon2016, maeda2018, arya2024}, que superam sensores apenas vibracionais em precisão \citep{dhiman2020, kim2022}. Estudos recentes como \cite{batista2025} e \cite{tang2026} otimizaram modelos para vias urbanas e hardware restrito, enquanto na robótica \cite{mei2022} desenvolveram o UGV ROADS, porém com eletrônica de alto custo. Isso motiva protótipos acessíveis com inferência diretamente embarcada \citep{david2021}.
 
-Sendo assim, o objetivo deste trabalho é projetar, montar e validar um robô móvel terrestre de baixo custo para detectar falhas em pavimentos de câmpus universitários. Como principais contribuições, o protótipo reúne: (i) um microcontrolador ESP32-S3 integrando câmera OV7670, ponte H L298N e display OLED; (ii) um subsistema de energia Li-Ion de 12~V com carregador, chave geral, regulador lógico e display multímetro; e (iii) inferência embarcada de visão computacional via TinyML (MobileNetV1 INT8 rodando em TensorFlow Lite Micro diretamente no Core~0 da ESP32-S3 a partir de quadros RGB565), dispensando servidor externo e exibindo alertas em tempo real no painel web Wi-Fi e no OLED local.
-
-O restante do artigo está organizado em quatro seções: a Seção~2 apresenta a fundamentação teórica sobre locomoção diferencial, câmera, telemetria, TinyML e métricas de avaliação. A Seção~3 detalha a metodologia, cobrindo materiais, projeto eletrônico, montagem mecânica, software/IA, cenário, parâmetros de treinamento e testes. A Seção~4 discute os resultados experimentais, as limitações observadas e traz o link do vídeo demonstrativo, e a Seção~5 apresenta as conclusões e trabalhos futuros.
+Sendo assim, este trabalho projeta e valida um robô móvel 4WD de baixo custo com ESP32-S3, câmera OV7670, ponte H L298N, display OLED e alimentação Li-Ion 12~V executando MobileNetV1 INT8 via TensorFlow Lite Micro no Core~0, sem servidor externo. A Seção~2 traz a fundamentação teórica; a Seção~3 apresenta hardware, circuito, software, dataset e parâmetros de treino; a Seção~4 discute resultados, limitações e vídeo; e a Seção~5 conclui o estudo.
 
 %===============================================================================
 \section{Fundamentação Teórica}
@@ -98,22 +91,20 @@ O restante do artigo está organizado em quatro seções: a Seção~2 apresenta 
 
 \subsection{Locomoção Diferencial, Ponte H e ESP32-S3}
 
-A tração diferencial é muito adotada em robôs terrestres pela simplicidade mecânica e por permitir giros sobre o próprio eixo em corredores e pátios de faculdade \citep{siegwart2011}. Em um chassi 4WD com acionamento solidário por lateral, as velocidades tangenciais esquerda ($v_L$) e direita ($v_R$), separadas pela bitola $L$, definem as velocidades linear ($v$) e angular ($\omega$):
+A tração diferencial permite giros sobre o próprio eixo em corredores universitários \citep{siegwart2011}. Dadas as velocidades esquerda ($v_L$) e direita ($v_R$) separadas pela bitola $L$, as velocidades linear ($v$) e angular ($\omega$) são:
 \begin{equation}
   v = \frac{v_R + v_L}{2}, \qquad \omega = \frac{v_R - v_L}{L}.
   \label{eq:cinematica}
 \end{equation}
-Quando $v_L = v_R$, o robô segue em linha reta; já quando $v_L$ e $v_R$ têm sinais opostos, gira sobre o centro geométrico. Como os pinos do microcontrolador não fornecem corrente suficiente para motores CC, usa-se a ponte H dupla L298N \citep{stmicro2000} controlada por quatro pinos lógicos (\texttt{IN1} a \texttt{IN4}) com modulação PWM. Para coordenar motores, Wi-Fi e visão simultaneamente, destaca-se o ESP32-S3 \citep{espressif2024}, com núcleo duplo Xtensa LX7 de 32~bits, instruções vetoriais para aprendizado de máquina, barramento I2C e interface paralela de câmera.
+Como os pinos lógicos não suprem corrente para motores CC, emprega-se a ponte H L298N \citep{stmicro2000} via sinais PWM (\texttt{IN1} a \texttt{IN4}). O microcontrolador ESP32-S3 \citep{espressif2024} coordena motores, Wi-Fi e visão com núcleo duplo Xtensa LX7, instruções vetoriais para IA, I2C e interface paralela de câmera.
 
 \subsection{Captura Visual e Telemetria Local}
 
-A captura visual utiliza o sensor CMOS OV7670 \citep{omnivision2006} (até $640\times 480$ pixels) com barramento paralelo de 8~bits (\texttt{D0} a \texttt{D7}), sinais \texttt{XCLK}, \texttt{PCLK}, \texttt{HREF} e \texttt{VSYNC}, além de configuração via barramento SCCB/I2C (\texttt{SCL} e \texttt{SDA}). Para monitoramento em campo, o display OLED via interface I2C exibe o estado da rede e alertas locais diretamente sobre o chassi, enquanto o multímetro ligado à bateria acompanha a tensão de operação do conjunto.
+A câmera CMOS OV7670 \citep{omnivision2006} (até $640\times 480$) comunica-se por barramento paralelo de 8~bits (\texttt{D0}--\texttt{D7}), sinais \texttt{XCLK}, \texttt{PCLK}, \texttt{HREF}, \texttt{VSYNC} e configuração SCCB/I2C (\texttt{SCL}, \texttt{SDA}). O display OLED (I2C) exibe alertas locais no chassi, enquanto o voltímetro/amperímetro monitora a bateria em campo.
 
 \subsection{TinyML Embarcado e Métricas de Avaliação}
 
-Para rodar visão computacional dentro de um microcontrolador sem depender de computador externo, adota-se a abordagem de \emph{Tiny Machine Learning} (TinyML) por meio do TensorFlow Lite Micro \citep{david2021}. Nessa estratégia, arquiteturas leves como a MobileNetV1 \citep{howard2017} substituem convoluções padrão por convoluções separáveis em profundidade (\emph{depthwise separable convolutions}), reduzindo drasticamente o número de parâmetros e operações. Aplicando quantização inteira completa (\emph{Full Integer INT8}), pesos e ativações passam de ponto flutuante (32~bits) para inteiros de 8~bits, diminuindo em até quatro vezes a ocupação de memória Flash/RAM e permitindo acelerar as multiplicações nas instruções vetoriais do ESP32-S3.
-
-Como o sistema embarcado atua como classificador binário de quadros (\texttt{falha} vs. \texttt{normal}), o desempenho é medido por Acurácia ($Acc$), Precisão ($P$), Revocação ($R$), escore $F_1$ e pela área sob a curva ROC ($\mathrm{AUC\text{-}ROC}$), a partir dos verdadeiros positivos ($VP$), verdadeiros negativos ($VN$), falsos positivos ($FP$) e falsos negativos ($FN$):
+Na abordagem TinyML com TensorFlow Lite Micro \citep{david2021}, redes como a MobileNetV1 \citep{howard2017} substituem convoluções padrão por convoluções separáveis em profundidade, e a quantização \emph{Full Integer INT8} reduz pesos e ativações de 32 para 8~bits, economizando Flash/RAM e explorando instruções vetoriais da ESP32-S3. O classificador binário (\texttt{falha} vs. \texttt{normal}) é avaliado por Acurácia ($Acc$), Precisão ($P$), Revocação ($R$), escore $F_1$ e $\mathrm{AUC\text{-}ROC}$:
 \begin{equation}
   Acc = \frac{VP + VN}{VP + VN + FP + FN}, \quad P = \frac{VP}{VP + FP},
   \label{eq:acc_prec}
@@ -122,31 +113,37 @@ Como o sistema embarcado atua como classificador binário de quadros (\texttt{fa
   R = \frac{VP}{VP + FN}, \quad F_1 = \frac{2 P R}{P + R}.
   \label{eq:rec_f1}
 \end{equation}
-A métrica $\mathrm{AUC\text{-}ROC}$ complementa essa análise por avaliar a capacidade de separação entre piso íntegro e piso com falha independentemente do limiar de probabilidade escolhido, enquanto o limiar operacional ajusta o equilíbrio entre falsos alarmes ($FP$) e falhas não detectadas ($FN$).
-
-\begin{figure*}[t]
-  \centering
-  \includegraphics[width=0.76\textwidth]{figuras/fig1_etapas_metodologia.pdf}
-  \caption{Diagrama de blocos das seis etapas metodológicas do desenvolvimento do robô de inspeção de pavimentos.}
-  \label{fig:etapas}
-\end{figure*}
 
 %===============================================================================
 \section{Metodologia}
 %===============================================================================
 
-O desenvolvimento foi organizado em seis etapas sequenciais, resumidas na Fig.~\ref{fig:etapas}, cobrindo desde a seleção de hardware até o treinamento da rede, a integração do modelo TinyML INT8 na ESP32-S3 e a análise experimental de resultados e limitações.
+O desenvolvimento seguiu seis etapas sequenciais resumidas na Fig.~\ref{fig:etapas}, da seleção de materiais até a validação embarcada.
 
-\subsection{Seleção de Materiais (Hardware e Software)}
-
-A seleção priorizou baixo custo, montagem simples em protoboard e operação autônoma sem servidor externo. A Fig.~\ref{fig:hardware} mostra a arquitetura completa do sistema, e a Tabela~\ref{tab:materiais} lista os componentes físicos e o conjunto de software adotado.
-
-\begin{table}[t]
+\begin{figure*}[t]
   \centering
-  \caption{Lista completa de componentes de hardware e software do protótipo.}
+  \includegraphics[width=0.68\textwidth]{figuras/fig1_etapas_metodologia.pdf}
+  \caption{Diagrama de blocos das seis etapas metodológicas do desenvolvimento do robô de inspeção de pavimentos.}
+  \label{fig:etapas}
+\end{figure*}
+
+\subsection{Seleção de Materiais e Arquitetura do Sistema}
+
+Priorizou-se baixo custo, montagem em protoboard e operação sem servidor externo. A Fig.~\ref{fig:hardware} detalha a arquitetura de hardware e software, enquanto a Tabela~\ref{tab:materiais} lista componentes físicos e bibliotecas.
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=0.69\textwidth]{figuras/fig2_arquitetura_hardware.pdf}
+  \caption{Arquitetura de hardware e software embarcado na ESP32-S3, destacando os 20 GPIOs alocados e o TinyML no Core~0.}
+  \label{fig:hardware}
+\end{figure*}
+
+\begin{table}[!htbp]
+  \centering
+  \caption{Componentes de hardware e software do protótipo.}
   \label{tab:materiais}
   \scriptsize
-  \begin{tabular}{@{}p{0.55cm}p{3.4cm}p{3.75cm}@{}}
+  \begin{tabular}{@{}p{0.52cm}p{3.35cm}p{3.83cm}@{}}
     \toprule
     \textbf{Qtd.} & \textbf{Componente} & \textbf{Função no Protótipo} \\
     \midrule
@@ -154,87 +151,72 @@ A seleção priorizou baixo custo, montagem simples em protoboard e operação a
     1$\times$ & Módulo Câmera VGA OV7670 & Captura RGB565 do pavimento \\
     1$\times$ & Módulo Ponte H L298N & Acionamento PWM dos motores DC \\
     1$\times$ & Módulo Display OLED & Telemetria e alerta local (I2C) \\
-    1$\times$ & Bateria Li-Ion 12~V + Carreg. & Alimentação principal e recarga \\
-    1$\times$ & Regulador + Multímetro + Switch & Regulação 5~V/3,3~V, leitura e corte \\
+    1$\times$ & Pack Li-Ion 12~V (3S-2P) + Carreg. & Alimentação principal e recarga \\
+    1$\times$ & Regulador + Volt./Amp. + Chave & Regulação 12~V$\to$5~V, leitura e corte \\
     4$\times$ & Motor DC com Redução + Rodas & Tração diferencial 4WD \\
     1$\times$ & Chassi Acrílico + Suporte + Protoboard & Estrutura mecânica e conexões \\
     \midrule
-    \multicolumn{3}{@{}p{7.95cm}@{}}{\textbf{Software e IA:} PlatformIO / Arduino-ESP32, \texttt{esp\_camera} (\texttt{RGB565} e \texttt{frame2jpg}), \texttt{WebSocketsServer}, \texttt{Adafruit\_SSD1306}, \texttt{Chirale\_TensorFlowLite} (TFLite Micro INT8), painel Web embarcado (\texttt{192.168.4.1}) e TensorFlow/Keras no Google Colab para treino e quantização.} \\
+    \multicolumn{3}{@{}p{7.95cm}@{}}{\textbf{Software e IA:} PlatformIO / Arduino-ESP32, \texttt{esp\_camera} (\texttt{RGB565}, \texttt{frame2jpg}), \texttt{WebSocketsServer}, \texttt{Adafruit\_SSD1306}, \texttt{Chirale\_TensorFlowLite} (INT8), painel Web (\texttt{192.168.4.1}) e TensorFlow/Keras no Colab.} \\
     \bottomrule
   \end{tabular}
 \end{table}
 
-\begin{figure*}[t]
+\subsection{Projeto Eletrônico, Diagrama de Circuito e Montagem}
+
+A pinagem exigiu cuidados porque a OV7670 usa 14 GPIOs simultaneamente, totalizando 20 GPIOs alocados na Tabela~\ref{tab:pinagem}: barramento paralelo em \texttt{GPIO 4}--\texttt{7} e \texttt{15}--\texttt{18}, SCCB isolado em \texttt{I2C\_NUM\_1} (\texttt{GPIO 39/40}), OLED em \texttt{I2C\_NUM\_0} (\texttt{GPIO 8/9}) e L298N em \texttt{GPIO 11}--\texttt{14} (dois motores por lateral em paralelo). A Fig.~\ref{fig:circuito} apresenta o diagrama esquemático do circuito com o pack Li-Ion 3S-2P (seis células 18650), módulo carregador, chave geral, voltímetro/amperímetro, alimentação 12~V na L298N e regulador 12~V:5~V para a parte lógica em terra comum (\texttt{GND}). Na montagem mecânica, o chassi acrílico 4WD acomoda os quatro motores na base, a placa em suporte superior, a protoboard de 400 pontos, a ponte H, o conjunto de bateria e a câmera OV7670 inclinada para o piso na dianteira.
+
+\begin{table}[!htbp]
   \centering
-  \includegraphics[width=0.78\textwidth]{figuras/fig2_arquitetura_hardware.pdf}
-  \caption{Arquitetura de hardware e software embarcado na ESP32-S3, destacando os 20 GPIOs alocados e a execução do TinyML no Core~0.}
-  \label{fig:hardware}
-\end{figure*}
-
-\subsection{Projeto Eletrônico}
-
-A distribuição de pinos da ESP32-S3 exigiu cuidado especial, pois a câmera OV7670 consome 14 GPIOs simultaneamente. A Tabela~\ref{tab:pinagem} resume os 20 GPIOs alocados. O barramento de dados da câmera usa dois blocos (\texttt{GPIO 4} a \texttt{7} e \texttt{GPIO 15} a \texttt{18}), com controle SCCB isolado em \texttt{I2C\_NUM\_1} (\texttt{GPIO 39/40}) para não conflitar com o display OLED em \texttt{I2C\_NUM\_0} (\texttt{GPIO 8/9}). A ponte H L298N utiliza os pinos \texttt{GPIO 11} a \texttt{14} (dois motores por lateral em paralelo). Na alimentação, a bateria de 12~V energiza diretamente o estágio de potência da L298N, enquanto o regulador reduz a tensão para o circuito lógico da ESP32-S3, câmera e display com terra comum (\texttt{GND}).
-
-\begin{table}[t]
-  \centering
-  \caption{Mapeamento real de GPIOs da ESP32-S3 para câmera, motores e display OLED.}
+  \caption{Mapeamento real de GPIOs da ESP32-S3 (20 pinos).}
   \label{tab:pinagem}
   \scriptsize
-  \begin{tabular}{@{}p{2.2cm}p{2.4cm}p{3.0cm}@{}}
+  \begin{tabular}{@{}p{2.15cm}p{2.45cm}p{3.0cm}@{}}
     \toprule
     \textbf{Subsistema} & \textbf{Pino no Módulo} & \textbf{GPIO da ESP32-S3} \\
     \midrule
-    Câmera OV7670 & \texttt{SCL}, \texttt{SDA} & \texttt{GPIO 39}, \texttt{GPIO 40} \\
-    (Sincronismo) & \texttt{HS}, \texttt{VS} & \texttt{GPIO 41}, \texttt{GPIO 42} \\
+    Câmera OV7670 & \texttt{SCL}, \texttt{SDA} / \texttt{HS}, \texttt{VS} & \texttt{39, 40} / \texttt{41, 42} \\
     (Relógios)    & \texttt{XLK}, \texttt{PLK} & \texttt{GPIO 1}, \texttt{GPIO 2} \\
-    (Dados)       & \texttt{D0}--\texttt{D3} / \texttt{D4}--\texttt{D7} & \texttt{GPIO 4}--\texttt{7} / \texttt{15}--\texttt{18} \\
+    (Dados 8 bits) & \texttt{D0}--\texttt{D3} / \texttt{D4}--\texttt{D7} & \texttt{GPIO 4}--\texttt{7} / \texttt{15}--\texttt{18} \\
     \midrule
-    Motores (L298N) & \texttt{IN1}, \texttt{IN2} / \texttt{IN3}, \texttt{IN4} & \texttt{GPIO 11}, \texttt{12} / \texttt{13}, \texttt{14} \\
+    Motores (L298N) & \texttt{IN1}--\texttt{IN4} & \texttt{GPIO 11, 12, 13, 14} \\
     Display OLED    & \texttt{SDA}, \texttt{SCL} & \texttt{GPIO 8}, \texttt{GPIO 9} \\
     \bottomrule
   \end{tabular}
 \end{table}
 
-\subsection{Montagem Mecânica}
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=0.78\textwidth]{figuras/fig3_diagrama_circuito.pdf}
+  \caption{Diagrama esquemático do circuito completo do rover, integrando alimentação Li-Ion 3S-2P, ponte H L298N, ESP32-S3, display OLED e câmera OV7670.}
+  \label{fig:circuito}
+\end{figure*}
 
-O chassi de acrílico em configuração 4WD acomoda os quatro motores DC com redução, a ESP32-S3 em suporte superior, a protoboard de 400 pontos, a ponte H L298N e o bloco de bateria 12~V com chave geral, regulador e multímetro. Na extremidade dianteira fica a câmera OV7670 inclinada para baixo, capturando o pavimento logo adiante das rodas frontais durante o deslocamento.
+\subsection{Software Embarcado, Cenário e Parâmetros de Treino}
 
-\subsection{Implementação de Software e TinyML Embarcado}
+O firmware opera em dual-core (FreeRTOS) sem servidor externo. A OV7670 gera quadros QVGA ($320\times 240$) em \texttt{RGB565} (\texttt{XCLK=6~MHz}, \texttt{PCLK=3~MHz}) com dois buffers em PSRAM e filtro de quadros corrompidos antes do \texttt{frame2jpg}. No Core~1, o \emph{SoftAP} \texttt{RoverPavimento} (\texttt{192.168.4.1}) serve o painel web (porta~80), fluxo MJPEG (81) e WebSocket (82) com telemetria a cada 250~ms e \emph{failsafe} de 500~ms. Para a IA no Core~0, cada quadro \texttt{RGB565} é redimensionado para $96\times 96$ em \texttt{int8} ($q=x-128$) em buffer de SRAM (27~KB) e processado com \texttt{Chirale\_TensorFlowLite} (7 operadores via \texttt{MicroMutableOpResolver}). Havendo folga mínima de 110~KB de SRAM para Wi-Fi e vídeo, a \emph{Tensor Arena} também roda em SRAM interna para evitar disputa de barramento com a PSRAM. A saída passa por média móvel exponencial ($\alpha=0{,}55$) e limiar ajustável no painel (padrão 25\%), disparando alertas no navegador e no OLED.
 
-O firmware na ESP32-S3 opera de forma autônoma em arquitetura dual-core (FreeRTOS), sem necessidade de servidor Python externo. A câmera OV7670 (que não possui codificador JPEG em hardware) é configurada com clock \texttt{XCLK = 6~MHz} e PLL desativado para gerar \texttt{PCLK = 3~MHz} estável em cabeamento de protoboard, capturando quadros QVGA ($320\times 240$) em formato \texttt{RGB565} com dois buffers em PSRAM. Antes da compressão JPEG em software (\texttt{frame2jpg}), um filtro rápido descarta quadros afetados por interferência de rádio do Wi-Fi.
+O conjunto de dados \texttt{split} foi coletado em quatro sessões reais no segundo andar do Bloco~D do ICEA/UFOP (corredor e área de circulação internos), somando 709 imagens válidas ($320\times 240$~RGB) divididas sem vazamento entre sessões em: 485 de treino (120 \texttt{falha}, 365 \texttt{normal}), 112 de validação (23 \texttt{falha}, 89 \texttt{normal}) e 112 de teste cego (28 \texttt{falha}, 84 \texttt{normal}). As falhas cobrem trincas, lascamentos, depressões e concreto exposto.
 
-Na comunicação, o microcontrolador cria uma rede Wi-Fi própria (\emph{SoftAP} \texttt{RoverPavimento}, no IP \texttt{192.168.4.1}) e executa três serviços isolados no Core~1: painel web mobile na porta~80, transmissão MJPEG na porta~81 e servidor WebSocket na porta~82 para comandos dos motores e telemetria a cada 250~ms, com \emph{failsafe} após 500~ms sem comandos.
-
-Para a IA embarcada, o quadro bruto \texttt{RGB565} capturado no laço de vídeo é copiado de forma assíncrona, já redimensionado para $96\times 96$ pixels em \texttt{int8} ($q = x - 128$), para um buffer em SRAM interna (27~KB) e processado em uma tarefa de baixa prioridade no Core~0 via biblioteca \texttt{Chirale\_TensorFlowLite}. Quando há folga de pelo menos 110~KB de SRAM interna para a pilha Wi-Fi e vídeo, a \emph{Tensor Arena} também é alocada na SRAM para evitar disputa de barramento com o DMA da câmera em PSRAM. Foram registrados apenas os 7 operadores usados pela rede (\texttt{MicroMutableOpResolver}), economizando Flash. A probabilidade de saída passa por uma média móvel exponencial ($\alpha = 0{,}55$) e é comparada a um limiar ajustável no painel web (padrão de 25\%), acionando alerta visual no navegador e aviso invertido no OLED local.
-
-\subsection{Cenário e Conjunto de Imagens}
-
-Para treinar e validar a rede com imagens reais da própria OV7670, montou-se o conjunto de dados \texttt{split} a partir de quatro sessões de coleta realizadas no pavimento interno do segundo andar do Bloco~D do câmpus ICEA/UFOP (corredor e área de circulação, sob iluminação interna artificial e natural indireta). Ao todo foram catalogadas 709 imagens válidas ($320\times 240$~RGB), após exclusão de 14 quadros fora de piso, divididas sem vazamento entre sessões em: 485 fotos de treino (120 \texttt{falha}, 365 \texttt{normal}), 112 de validação (23 \texttt{falha}, 89 \texttt{normal}) e 112 de teste cego (28 \texttt{falha}, 84 \texttt{normal}). As falhas incluem trincas lineares, lascamentos de borda, depressões e concreto exposto, enquanto as amostras normais cobrem pisos limpos, rejuntes e sombras.
+No treinamento no Google Colab (TensorFlow/Keras, entrada $96\times 96\times 3$ em $[-1, 1]$, pré-treino \emph{ImageNet}, \texttt{GlobalAveragePooling2D}, \texttt{Dropout(0,3)} e saída \texttt{sigmoid}), usou-se semente 42, \emph{batch} 16 (32 na validação), \texttt{binary\_crossentropy}, pesos balanceados por classe ($w_c=N/(2N_c)$) e aumento de dados (\emph{flip} H/V, rotação $\pm 8\%$, zoom $10\%$, contraste $25\%$ e brilho $20\%$). O ajuste ocorreu em dois estágios: (1) cabeça classificadora por até 35 épocas (Adam $\mathrm{lr}=10^{-3}$, \emph{EarlyStopping} paciência 8); e (2) \emph{fine-tuning} nos últimos $40\%$ dos blocos da MobileNetV1 ($35\%$ na MobileNetV2, com \texttt{BatchNormalization} congelado) por até 25 épocas (Adam $\mathrm{lr}=10^{-4}$, \emph{ReduceLROnPlateau} fator 0,5 e paciência 4). Após quantização \emph{Full Integer INT8} calibrada com até 300 amostras de treino, comparou-se o modelo ao \texttt{YOLO11n-cls} ($128\times 128$, 40 épocas, \emph{batch} 16, paciência 15, ONNX).
 
 \begin{figure*}[t]
   \centering
-  \includegraphics[width=0.84\textwidth]{figuras/fig3_resultados_tinyml.pdf}
-  \caption{Desempenho experimental no conjunto \texttt{split}: (a) comparação entre TinyML embarcado e YOLO11n-cls em validação e teste; (b) matriz de confusão do modelo MobileNetV1 INT8 no conjunto de teste ($n=112$, limiar $0{,}25$).}
+  \includegraphics[width=0.83\textwidth]{figuras/fig3_resultados_tinyml.pdf}
+  \caption{Desempenho no conjunto \texttt{split}: (a) comparação entre TinyML embarcado e YOLO11n-cls em validação e teste; (b) matriz de confusão do modelo MobileNetV1 INT8 no teste ($n=112$, limiar $0{,}25$).}
   \label{fig:resultados}
 \end{figure*}
-
-\subsection{Parâmetros de Treinamento e Protocolo de Testes}
-
-Os modelos TinyML (MobileNetV1 $\alpha=0{,}25$ e MobileNetV2 $\alpha=0{,}35$) foram treinados no Google Colab com TensorFlow/Keras usando entrada $96\times 96\times 3$ re-escalada para $[-1, 1]$, pesos iniciais \emph{ImageNet}, \texttt{GlobalAveragePooling2D}, \texttt{Dropout(0,3)} e camada densa \texttt{sigmoid}. Fixou-se semente \texttt{42}, tamanho de lote (\emph{batch}) 16 no treino (32 na validação), função de perda \texttt{binary\_crossentropy} e pesos balanceados por classe ($w_c = N / (2 N_c)$). Aplicou-se aumento de dados em tempo real (espelhamento horizontal e vertical, rotação até $\pm 8\%$, zoom de $10\%$, contraste de $25\%$ e brilho de $20\%$).
-
-O treinamento ocorreu em dois estágios: (1) ajuste apenas da cabeça classificadora com o \emph{backbone} congelado por até 35 épocas com otimizador Adam ($\mathrm{lr} = 10^{-3}$) e parada antecipada (\emph{EarlyStopping}, paciência 8 em \texttt{val\_loss}); e (2) \emph{fine-tuning} descongelando os últimos $40\%$ dos blocos da MobileNetV1 ($35\%$ na MobileNetV2), mantendo camadas \texttt{BatchNormalization} congeladas, por até 25 épocas com Adam ($\mathrm{lr} = 10^{-4}$), \emph{ReduceLROnPlateau} (fator 0,5, paciência 4, $\mathrm{lr}_{\min}=10^{-6}$) e \emph{EarlyStopping} (paciência 8). Em seguida, aplicou-se quantização \emph{Full Integer INT8} (\texttt{TFLITE\_BUILTINS\_INT8}, entrada/saída \texttt{int8}) calibrada com até 300 amostras do treino. Como linha de base externa, treinou-se também o modelo \texttt{YOLO11n-cls} ($128\times 128$, 40 épocas, \emph{batch} 16, paciência 15, exportado em ONNX). Os ensaios incluíram ainda testes elétricos da tração 4WD e validação do fluxo OV7670 sem estouro de buffer.
 
 %===============================================================================
 \section{Resultados}
 %===============================================================================
 
-No subsistema de vídeo e firmware, a calibração de clock da OV7670 com dois buffers em PSRAM estabilizou a captura QVGA em 4,13~FPS reais (tempo médio de captura de 175~ms e compressão JPEG de 66~ms), eliminando erros de \texttt{FB-OVF}. A compilação final do firmware com o modelo MobileNetV1 INT8 (\texttt{308,1~KB}) ocupou 21,9\% da memória RAM estática (71.820 de 327.680~bytes) e 48,8\% da memória Flash disponível na partição de 3~MB (1.535.290 de 3.145.728~bytes), deixando folga para a pilha Wi-Fi e alocação da \emph{Tensor Arena} (160~KB reservados).
+A captura QVGA estabilizou em 4,13~FPS reais (captura de 175~ms e JPEG de 66~ms, sem \texttt{FB-OVF}). O firmware com MobileNetV1 INT8 (\texttt{308,1~KB}) ocupou 21,9\% da RAM estática (71.820 de 327.680~bytes) e 48,8\% da Flash (1.535.290 de 3.145.728~bytes), executando inferência local com latência média de 480~ms medida no Monitor Serial.
 
-Na avaliação sobre o conjunto \texttt{split} (Fig.~\ref{fig:resultados}), o modelo MobileNetV1 ($\alpha=0{,}25$) INT8 atingiu 94,64\% de acurácia na validação com limiar 0,30 ($P=94{,}7\%$, $R=78{,}3\%$, $F_1=85{,}71\%$, $\mathrm{AUC}=0{,}980$) e 91,96\% no limiar padrão de 0,25. Já no teste cego inédito ($n=112$), com limiar 0,25, obteve 87,50\% de acurácia ($P=85{,}0\%$, $R=60{,}7\%$, $F_1=70{,}83\%$, $\mathrm{AUC}=0{,}950$), gerando apenas 3 falsos positivos em 84 pisos limpos. Ao reduzir o limiar para 0,15 pelo painel web, a acurácia no teste sobe para 89,29\% ($F_1=76{,}92\%$, $R=71{,}4\%$). Em contrapartida, apesar de a MobileNetV2 INT8 (627,2~KB) e a YOLO11n-cls (5,9~MB em ONNX) alcançarem 92,86\% e 94,64\% na validação, ambas perderam generalização no teste cego (83,93\% de acurácia, AUC de 0,857 e 0,875). A Tabela~\ref{tab:resultados} consolida os indicadores obtidos.
+Na Fig.~\ref{fig:resultados} e Tabela~\ref{tab:resultados}, a MobileNetV1 ($\alpha=0{,}25$) INT8 alcançou 94,64\% de acurácia na validação no limiar 0,30 ($P=94{,}7\%$, $R=78{,}3\%$, $F_1=85{,}71\%$, $\mathrm{AUC}=0{,}980$) e 91,96\% no limiar 0,25. No teste cego ($n=112$), manteve 87,50\% com limiar 0,25 ($P=85{,}0\%$, $R=60{,}7\%$, $F_1=70{,}83\%$, $\mathrm{AUC}=0{,}950$) e apenas 3 falsos positivos; em limiar 0,15, atingiu 89,29\% ($F_1=76{,}92\%$, $R=71{,}4\%$). Já a MobileNetV2 INT8 (627,2~KB) e a YOLO11n-cls (5,9~MB ONNX) caíram para 83,93\% no teste (AUC 0,857 e 0,875), confirmando melhor generalização do modelo mais compacto.
 
 \begin{table}[!htbp]
   \centering
-  \caption{Resultados experimentais do protótipo e do modelo TinyML (MobileNetV1 $\alpha=0{,}25$ INT8) no conjunto de teste ($n=112$).}
+  \caption{Resultados experimentais do protótipo e do modelo TinyML (MobileNetV1 $\alpha=0{,}25$ INT8) no teste ($n=112$).}
   \label{tab:resultados}
   \scriptsize
   \begin{tabular}{@{}p{4.35cm}p{3.45cm}@{}}
@@ -244,35 +226,23 @@ Na avaliação sobre o conjunto \texttt{split} (Fig.~\ref{fig:resultados}), o mo
     Autonomia contínua da bateria 12~V & Não medida em ensaio contínuo \\
     Taxa de quadros da câmera OV7670 & 4,13 FPS (0 FB-OVF) \\
     Ocupação de RAM / Flash (ESP32-S3) & 21,9\% RAM / 48,8\% Flash \\
-    Tempo médio de inferência na ESP32-S3 & \pendente{XX ms (medir no Serial)} \\
-    Precisão ($P$) / Revocação ($R$) (teste, $thr=0{,}25$) & 85,0\% / 60,7\% \\
-    Escore $F_1$ (teste, $thr=0{,}25$ / $thr=0{,}15$) & 70,83\% / 76,92\% \\
+    Tempo médio de inferência (ESP32-S3) & 480 ms (via Monitor Serial) \\
+    Precisão ($P$) / Revocação ($R$) ($thr=0{,}25$) & 85,0\% / 60,7\% \\
+    Escore $F_1$ ($thr=0{,}25$ / $thr=0{,}15$) & 70,83\% / 76,92\% \\
     Acurácia Val / Teste ($\mathrm{AUC\text{-}ROC}$ Teste) & 94,64\% / 87,50\% (0,950) \\
     \bottomrule
   \end{tabular}
 \end{table}
 
-\subsection{Limitações Observadas}
+\subsection{Limitações Observadas e Vídeo}
 
-Durante o desenvolvimento e os ensaios práticos no Bloco~D, foram identificadas quatro limitações principais:
-\begin{enumerate}
-  \item \textbf{Queda de tensão por corrente alta:} na partida simultânea ou travamento dos quatro motores DC, o pico de corrente derruba a tensão de entrada e faz a ESP32-S3 desligar ou reiniciar, evidenciando a necessidade de desacoplamento e regulação mais robusta entre potência e lógica.
-  \item \textbf{Cenário restrito da UFOP:} o dataset foi coletado apenas no pavimento interno do segundo andar do Bloco~D do ICEA/UFOP, não cobrindo asfalto externo, paralelepípedo, piso molhado ou sol direto, o que restringe a generalização imediata para outros trechos do câmpus.
-  \item \textbf{Falhas muito grandes no piso:} como o modelo TinyML realiza classificação binária do quadro inteiro reduzido para $96\times 96$ pixels em vez de segmentar regiões, defeitos extensos que ocupam quase todo o campo de visão perdem o contraste relativo com o pavimento íntegro ao redor e tendem a não ser detectados.
-  \item \textbf{Outras restrições operacionais:} sensibilidade da câmera OV7670 a variações bruscas de luz e balanço de branco automático, taxa efetiva de 4,13~FPS limitada pela interface paralela sem JPEG em hardware, ausência de medição contínua de autonomia da bateria e de latência no Serial, e falta de sensores de obstáculo ou GPS para navegação autônoma e mapeamento espacial das falhas.
-\end{enumerate}
-
-O vídeo demonstrativo de até 3 minutos apresentando o funcionamento completo do robô e da detecção em tempo real estará disponível no YouTube em: \pendente{https://youtu.be/INSERIR\_LINK}.
+Identificaram-se quatro limitações principais: (1) \textbf{picos de corrente alta}, pois na partida ou travamento dos motores DC a queda de tensão pode desligar ou reiniciar a ESP32-S3; (2) \textbf{cenário limitado da UFOP}, restrito ao piso interno do segundo andar do Bloco~D do ICEA/UFOP, sem cobrir asfalto externo, chuva ou sol direto; (3) \textbf{falhas muito grandes no piso}, já que a classificação binária do quadro inteiro ($96\times 96$) perde contraste relativo quando o defeito ocupa quase todo o campo de visão; e (4) \textbf{outras restrições operacionais}, como sensibilidade da OV7670 a luz e balanço de branco, latência de inferência de 480~ms ($\approx 2{,}1$~Hz) aliada a 4,13~FPS de vídeo, desbalanceamento de classes e ausência de medição contínua de autonomia da bateria ou GPS. O vídeo demonstrativo completo encontra-se em: \url{https://youtu.be/9vvZkI2hNss?si=zo5QzrWHlNqTDQDq}.
 
 %===============================================================================
 \section{Conclusão}
 %===============================================================================
 
-Este trabalho apresentou o projeto, a montagem e a validação de um robô móvel 4WD de baixo custo baseado na ESP32-S3 com visão computacional embarcada via TinyML para inspeção de pavimentos universitários. A integração direta dos quadros RGB565 da câmera OV7670 com uma tarefa FreeRTOS dedicada no Core~0 permitiu executar a rede MobileNetV1 ($\alpha=0{,}25$) quantizada em INT8 localmente na placa, entregando detecção de falhas em tempo real no painel web Wi-Fi e no display OLED sem depender de computador ou servidor externo.
-
-Nos testes com 709 imagens reais capturadas no segundo andar do Bloco~D do ICEA/UFOP, o modelo embarcado atingiu 94,64\% de acurácia na validação e 87,50\% no teste cego ($\mathrm{AUC\text{-}ROC}=0{,}950$), superando modelos maiores como MobileNetV2 INT8 e YOLO11n-cls em capacidade de generalização com apenas 308,1~KB em Flash. Além do desempenho promissor, o estudo explicitou gargalos práticos de reinicialização da placa sob picos de corrente dos motores, representatividade limitada do cenário amostrado e dificuldade de detecção quando a falha domina todo o enquadramento da câmera.
-
-Como trabalhos futuros, pretende-se separar eletricamente a alimentação dos motores com capacitores e fonte dedicada de maior corrente, ampliar a base de imagens para vias externas da UFOP em diferentes condições de iluminação, treinar detectores por região para defeitos extensos e integrar um módulo GPS e sensor de distância para navegação autônoma com mapeamento das falhas do câmpus.
+Este trabalho validou um robô móvel 4WD de baixo custo com ESP32-S3 e visão computacional TinyML para inspeção de pavimentos sem servidor externo. Em 709 imagens reais do segundo andar do Bloco~D do ICEA/UFOP, o modelo MobileNetV1 ($\alpha=0{,}25$) INT8 (308,1~KB) obteve 94,64\% na validação e 87,50\% no teste cego ($\mathrm{AUC}=0{,}950$) com latência média de 480~ms, 21,9\% de RAM estática e 48,8\% de Flash, superando arquiteturas maiores em generalização. Como trabalhos futuros, pretende-se isolar e reforçar a alimentação dos motores contra picos de corrente, ampliar a base para vias externas da UFOP, avaliar detectores por região para falhas extensas e integrar módulo GPS para mapeamento automático.
 
 \FloatBarrier
 \bibliography{referencias}
