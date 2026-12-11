@@ -4,6 +4,7 @@
 #include <Arduino.h>
 #include <cmath>
 #include <cstring>
+#include <new>
 
 #if TINYML_ENABLED
 
@@ -37,6 +38,8 @@ static uint8_t *g_tensorArena = nullptr;
 static int8_t *g_stagingInput = nullptr;
 static const tflite::Model *g_model = nullptr;
 static tflite::MicroInterpreter *g_interpreter = nullptr;
+// Armazenamento estático para até 2 interpretadores (medição na PSRAM + versão final na SRAM)
+alignas(tflite::MicroInterpreter) static uint8_t g_interpStorage[2][sizeof(tflite::MicroInterpreter)];
 static TfLiteTensor *g_inputTensor = nullptr;
 static TfLiteTensor *g_outputTensor = nullptr;
 static TaskHandle_t g_tinymlTaskHandle = nullptr;
@@ -191,29 +194,6 @@ bool tinymlInit() {
   Serial.printf("[TINYML] Inicializando %s (%u bytes em Flash)...\n",
                 kModelName, static_cast<unsigned>(g_pavement_model_data_len));
 
-  // Aloca Tensor Arena e buffer de entrada preferencialmente em PSRAM (fallback automático para DRAM)
-  if (psramFound()) {
-    g_tensorArena = static_cast<uint8_t *>(
-        heap_caps_aligned_alloc(16, kTensorArenaSize, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
-    g_stagingInput = static_cast<int8_t *>(
-        heap_caps_aligned_alloc(16, kInputSizeBytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
-  }
-  if (g_tensorArena == nullptr) {
-    g_tensorArena = static_cast<uint8_t *>(
-        heap_caps_aligned_alloc(16, kTensorArenaSize, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
-  }
-  if (g_stagingInput == nullptr) {
-    g_stagingInput = static_cast<int8_t *>(
-        heap_caps_aligned_alloc(16, kInputSizeBytes, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
-  }
-
-  if (g_tensorArena == nullptr || g_stagingInput == nullptr) {
-    Serial.printf("[TINYML][ERRO] Sem memória para arena (%u KB) + staging (%u KB).\n",
-                  static_cast<unsigned>(kTensorArenaSize / 1024),
-                  static_cast<unsigned>(kInputSizeBytes / 1024));
-    return false;
-  }
-
   g_model = tflite::GetModel(g_pavement_model_data);
   if (g_model->version() != TFLITE_SCHEMA_VERSION) {
     Serial.printf("[TINYML][ERRO] Versão do schema incompatível (%lu != %d).\n",
@@ -231,14 +211,73 @@ bool tinymlInit() {
   resolver.AddMean();
   resolver.AddMul();
 
-  static tflite::MicroInterpreter staticInterpreter(
-      g_model, resolver, g_tensorArena, kTensorArenaSize);
-  g_interpreter = &staticInterpreter;
+  // Buffer de entrada (27 KB) em SRAM interna: é escrito a cada frame pela task do /stream
+  g_stagingInput = static_cast<int8_t *>(
+      heap_caps_aligned_alloc(16, kInputSizeBytes, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
+  if (g_stagingInput == nullptr && psramFound()) {
+    g_stagingInput = static_cast<int8_t *>(
+        heap_caps_aligned_alloc(16, kInputSizeBytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+  }
+
+  // Passo 1: arena grande na PSRAM (ou DRAM sem PSRAM) apenas para medir o uso real do modelo
+  size_t arenaSize = kTensorArenaSize;
+  bool arenaInternal = false;
+  if (psramFound()) {
+    g_tensorArena = static_cast<uint8_t *>(
+        heap_caps_aligned_alloc(16, arenaSize, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+  }
+  if (g_tensorArena == nullptr) {
+    g_tensorArena = static_cast<uint8_t *>(
+        heap_caps_aligned_alloc(16, arenaSize, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
+    arenaInternal = (g_tensorArena != nullptr);
+  }
+
+  if (g_tensorArena == nullptr || g_stagingInput == nullptr) {
+    Serial.printf("[TINYML][ERRO] Sem memória para arena (%u KB) + staging (%u KB).\n",
+                  static_cast<unsigned>(kTensorArenaSize / 1024),
+                  static_cast<unsigned>(kInputSizeBytes / 1024));
+    return false;
+  }
+
+  g_interpreter = new (g_interpStorage[0]) tflite::MicroInterpreter(
+      g_model, resolver, g_tensorArena, arenaSize);
 
   if (g_interpreter->AllocateTensors() != kTfLiteOk) {
     Serial.printf("[TINYML][ERRO] AllocateTensors() falhou (arena=%u bytes).\n",
-                  static_cast<unsigned>(kTensorArenaSize));
+                  static_cast<unsigned>(arenaSize));
     return false;
+  }
+
+  // Passo 2: se o uso real couber na SRAM interna com folga para Wi-Fi/httpd/JPEG, recria o
+  // interpretador lá. Arena em PSRAM deixa o Invoke() bem mais lento e disputa o barramento
+  // com o DMA da câmera e o frame2jpg (engasgos no vídeo e mais frames com glitch).
+  if (!arenaInternal) {
+    const size_t want = (g_interpreter->arena_used_bytes() + 2048 + 15) & ~static_cast<size_t>(15);
+    const size_t freeInt = heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+    const size_t largest = heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+    if (largest >= want && freeInt >= want + TINYML_INTERNAL_RAM_RESERVE) {
+      uint8_t *fastArena = static_cast<uint8_t *>(
+          heap_caps_aligned_alloc(16, want, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
+      if (fastArena != nullptr) {
+        tflite::MicroInterpreter *fast = new (g_interpStorage[1]) tflite::MicroInterpreter(
+            g_model, resolver, fastArena, want);
+        if (fast->AllocateTensors() == kTfLiteOk) {
+          g_interpreter->~MicroInterpreter();
+          heap_caps_free(g_tensorArena);
+          g_interpreter = fast;
+          g_tensorArena = fastArena;
+          arenaSize = want;
+          arenaInternal = true;
+        } else {
+          fast->~MicroInterpreter();
+          heap_caps_free(fastArena);
+        }
+      }
+    } else {
+      Serial.printf("[TINYML] Arena fica na PSRAM (precisa %u B, SRAM livre %u B, maior bloco %u B).\n",
+                    static_cast<unsigned>(want), static_cast<unsigned>(freeInt),
+                    static_cast<unsigned>(largest));
+    }
   }
 
   g_inputTensor = g_interpreter->input(0);
@@ -259,8 +298,8 @@ bool tinymlInit() {
   Serial.printf("[OK] TinyML pronto! Modelo: %s | Arena usada: %u / %u bytes (%s)\n",
                 kModelName,
                 static_cast<unsigned>(usedBytes),
-                static_cast<unsigned>(kTensorArenaSize),
-                psramFound() ? "PSRAM" : "DRAM");
+                static_cast<unsigned>(arenaSize),
+                arenaInternal ? "SRAM interna" : "PSRAM");
 
   // Cria worker de baixa prioridade no Core 0 para nunca bloquear loop()/WebSocket/failsafe (Core 1)
   BaseType_t ok = xTaskCreatePinnedToCore(

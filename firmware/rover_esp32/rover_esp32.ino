@@ -79,19 +79,20 @@ static void broadcastTelemetry() {
     return;
   }
 
-  char payload[512];
+  char payload[640];
   float dist = sonarGetDistanceCm();
   TinyMlStatus ai = tinymlGetStatus();
   if (dist > 0.0f) {
     snprintf(
         payload,
         sizeof(payload),
-        "{\"type\":\"telemetry\",\"distance_cm\":%.1f,\"obstacle\":%s,"
+        "{\"type\":\"telemetry\",\"cam_frames\":%u,\"distance_cm\":%.1f,\"obstacle\":%s,"
         "\"obstacle_stop\":%s,\"obstacle_stop_enabled\":%s,\"camera_ok\":%s,"
         "\"left\":%d,\"right\":%d,\"psram\":%s,"
         "\"ai_enabled\":%s,\"ai_ready\":%s,\"ai_fault\":%s,"
         "\"ai_prob\":%.3f,\"ai_raw\":%.3f,\"ai_threshold\":%.2f,"
         "\"ai_ms\":%u,\"ai_count\":%u,\"ai_events\":%u,\"ai_model\":\"%s\"}",
+        static_cast<unsigned>(cameraGetFramesSent()),
         dist,
         sonarHasObstacleWarn() ? "true" : "false",
         sonarHasObstacleStop() ? "true" : "false",
@@ -115,12 +116,13 @@ static void broadcastTelemetry() {
     snprintf(
         payload,
         sizeof(payload),
-        "{\"type\":\"telemetry\",\"distance_cm\":null,\"obstacle\":false,"
+        "{\"type\":\"telemetry\",\"cam_frames\":%u,\"distance_cm\":null,\"obstacle\":false,"
         "\"obstacle_stop\":false,\"obstacle_stop_enabled\":%s,\"camera_ok\":%s,"
         "\"left\":%d,\"right\":%d,\"psram\":%s,"
         "\"ai_enabled\":%s,\"ai_ready\":%s,\"ai_fault\":%s,"
         "\"ai_prob\":%.3f,\"ai_raw\":%.3f,\"ai_threshold\":%.2f,"
         "\"ai_ms\":%u,\"ai_count\":%u,\"ai_events\":%u,\"ai_model\":\"%s\"}",
+        static_cast<unsigned>(cameraGetFramesSent()),
         sonarIsObstacleStopEnabled() ? "true" : "false",
         cameraIsReady() ? "true" : "false",
         motorGetLeft(),

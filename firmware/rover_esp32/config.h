@@ -73,6 +73,9 @@
 // Qualidade mais alta para capturas avulsas (/capture)
 #define CAMERA_CAPTURE_JPEG_QUALITY 80
 
+// Núcleo do servidor /stream (captura + JPEG). Core 1 separa o vídeo da inferência TinyML (Core 0)
+#define STREAM_HTTPD_CORE 1
+
 // Quantidade de frames descartados no boot para estabilizar AWB/AEC da OV7670
 #define CAMERA_WARMUP_FRAMES 6
 
@@ -133,6 +136,10 @@
 
 // Suavização exponencial (EMA) entre inferências consecutivas (1.0 = sem suavização)
 #define TINYML_EMA_ALPHA 0.55f
+
+// RAM interna mínima que deve sobrar após mover a Tensor Arena para SRAM (Wi-Fi, lwIP, httpd, JPEG).
+// Se não couber com essa folga, a arena permanece na PSRAM (mais lenta, mas segura).
+#define TINYML_INTERNAL_RAM_RESERVE (110 * 1024)
 
 // Intervalo (ms) para captura autônoma quando nenhum navegador está assistindo /stream
 #define TINYML_AUTONOMOUS_INTERVAL_MS 450

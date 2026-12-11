@@ -25,7 +25,7 @@ static httpd_handle_t g_uiHttpd = nullptr;
 static httpd_handle_t g_streamHttpd = nullptr;
 static bool g_cameraReady = false;
 static volatile bool g_streamActive = false;
-static uint32_t g_framesSent = 0;
+static volatile uint32_t g_framesSent = 0;
 static uint32_t g_frameErrors = 0;
 static bool g_colorbarEnabled = false;
 static bool g_rgb565Swap = false;
@@ -303,6 +303,10 @@ static bool isGlitchedRgb565Frame(const camera_fb_t *fb) {
 
 bool cameraIsStreaming() {
   return g_streamActive;
+}
+
+uint32_t cameraGetFramesSent() {
+  return g_framesSent;
 }
 
 bool cameraGrabFrameForTinyMl() {
@@ -617,7 +621,7 @@ static esp_err_t streamHandler(httpd_req_t *req) {
       break;
     }
 
-    ++g_framesSent;
+    g_framesSent = g_framesSent + 1;
     ++sessionFrames;
     if ((sessionFrames % 20) == 0) {
       uint32_t now = millis();
@@ -673,6 +677,9 @@ bool startCameraStreamServer() {
   config.max_open_sockets = 4;
   config.lru_purge_enable = true;
   config.stack_size = 8192; // Pilha extra para o encoder JPEG em software (frame2jpg)
+  // Fixa captura + frame2jpg no Core 1: o Core 0 fica livre para Wi-Fi/lwIP + inferência TinyML,
+  // evitando que o JPEG e a rede disputem CPU com o Invoke() (causa de engasgos no vídeo).
+  config.core_id = STREAM_HTTPD_CORE;
 
   httpd_uri_t indexUri = {
       .uri = "/",

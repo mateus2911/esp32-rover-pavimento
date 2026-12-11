@@ -22,10 +22,10 @@ h1{font-size:1.05rem;margin:0}
 .vidbox{position:relative;width:100%;background:#000;border:3px solid #2b3035;border-radius:10px;overflow:hidden;display:flex;align-items:center;justify-content:center;min-height:240px;transition:border-color .2s,box-shadow .2s}
 .vidbox.fault{border-color:#ff4d6d;box-shadow:0 0 18px rgba(255,77,109,.55)}
 .vidbox.clean{border-color:#2b8a3e}
-#view{display:block;max-width:100%;max-height:46vh;width:auto;height:auto;background:#000}
-#rawStream{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.stage{position:relative;overflow:hidden;width:240px;height:320px;max-width:100%}
+#view{position:absolute;left:50%;top:50%;width:320px;height:240px;transform:translate(-50%,-50%) rotate(90deg);background:#000;will-change:transform}
 .hud{position:absolute;top:8px;left:8px;right:8px;display:flex;justify-content:space-between;align-items:center;gap:6px;pointer-events:none}
-.pill{padding:5px 10px;border-radius:8px;font-size:.82rem;font-weight:800;letter-spacing:.02em;background:rgba(17,19,23,.82);border:1px solid rgba(255,255,255,.15);backdrop-filter:blur(4px)}
+.pill{padding:5px 10px;border-radius:8px;font-size:.82rem;font-weight:800;letter-spacing:.02em;background:rgba(17,19,23,.85);border:1px solid rgba(255,255,255,.15)}
 .pill.fault{background:rgba(201,42,42,.92);color:#fff;border-color:#ff8787}
 .pill.clean{background:rgba(43,138,62,.88);color:#fff;border-color:#8ce99a}
 .pill.wait{background:rgba(33,37,41,.85);color:#ced4da}
@@ -69,8 +69,7 @@ h1{font-size:1.05rem;margin:0}
   </header>
 
   <div id="vidBox" class="vidbox">
-    <canvas id="view" width="240" height="320"></canvas>
-    <img id="rawStream" crossorigin="anonymous" alt="stream">
+    <div id="stage" class="stage"><img id="view" crossorigin="anonymous" alt="stream" decoding="async"></div>
     <div class="hud">
       <span id="hudState" class="pill wait">AGUARDANDO IA...</span>
       <span id="hudMs" class="pill wait">-- ms</span>
@@ -137,9 +136,10 @@ h1{font-size:1.05rem;margin:0}
 
 <script>
 const host = location.hostname || '192.168.4.1';
-const rawImg = document.getElementById('rawStream');
-const canvas = document.getElementById('view');
-const ctx = canvas.getContext('2d');
+const rawImg = document.getElementById('view');
+const stage = document.getElementById('stage');
+const snapCanvas = document.createElement('canvas');
+const snapCtx = snapCanvas.getContext('2d');
 const vidBox = document.getElementById('vidBox');
 const hudState = document.getElementById('hudState');
 const hudMs = document.getElementById('hudMs');
@@ -175,8 +175,14 @@ let batchTimer = null;
 let beepOn = false;
 let lastFault = false;
 let audioCtx = null;
+let lastNatW = 0, lastNatH = 0;
+let streamStartMs = 0;
+let lastCamFrames = -1, lastCamFramesMs = 0;
 
 function setMsg(t){ msg.textContent = t; }
+// Só toca no DOM quando o valor muda (evita recálculo de estilo/layout a cada telemetria)
+function setText(el, t){ if (el.textContent !== t) el.textContent = t; }
+function setCls(el, c){ if (el.className !== c) el.className = c; }
 
 function playBeep(){
   if (!beepOn) return;
@@ -196,10 +202,10 @@ function playBeep(){
 function updateAiUi(d){
   if (!d || d.type !== 'telemetry') return;
   if (!d.ai_ready){
-    aiB.textContent = d.ai_enabled ? 'IA Init...' : 'IA OFF';
-    aiB.className = 'b warn';
-    hudState.textContent = d.ai_enabled ? 'INICIALIZANDO IA...' : 'IA DESATIVADA';
-    hudState.className = 'pill wait';
+    setText(aiB, d.ai_enabled ? 'IA Init...' : 'IA OFF');
+    setCls(aiB, 'b warn');
+    setText(hudState, d.ai_enabled ? 'INICIALIZANDO IA...' : 'IA DESATIVADA');
+    setCls(hudState, 'pill wait');
     return;
   }
 
@@ -208,75 +214,96 @@ function updateAiUi(d){
   const fault = Boolean(d.ai_fault);
   const ms = Number(d.ai_ms) || 0;
 
-  aiProbTxt.textContent = `${probPct}%`;
-  aiBar.style.width = `${Math.max(0, Math.min(100, probPct))}%`;
-  aiThrMark.style.left = `${Math.max(0, Math.min(100, thrPct))}%`;
-  hudMs.textContent = `${ms} ms`;
-  if (d.ai_model) aiModelTxt.textContent = `Modelo: ${d.ai_model}`;
-  if (typeof d.ai_events === 'number') aiEventsTxt.textContent = `Alertas: ${d.ai_events} (#${d.ai_count || 0})`;
+  setText(aiProbTxt, `${probPct}%`);
+  const barW = `${Math.max(0, Math.min(100, probPct))}%`;
+  if (aiBar.style.width !== barW) aiBar.style.width = barW;
+  const thrL = `${Math.max(0, Math.min(100, thrPct))}%`;
+  if (aiThrMark.style.left !== thrL) aiThrMark.style.left = thrL;
+  setText(hudMs, `${ms} ms`);
+  if (d.ai_model) setText(aiModelTxt, `Modelo: ${d.ai_model}`);
+  if (typeof d.ai_events === 'number') setText(aiEventsTxt, `Alertas: ${d.ai_events} (#${d.ai_count || 0})`);
 
   if (fault){
-    aiB.textContent = `FALHA ${probPct}%`;
-    aiB.className = 'b err';
-    vidBox.className = 'vidbox fault';
-    aiCard.className = 'card aicard fault';
-    aiTitle.textContent = 'FALHA NO PAVIMENTO DETECTADA';
-    aiTitle.className = 'ai-title fault';
-    aiBar.className = 'barfill fault';
-    hudState.textContent = `FALHA DETECTADA (${probPct}%)`;
-    hudState.className = 'pill fault';
+    setText(aiB, `FALHA ${probPct}%`);
+    setCls(aiB, 'b err');
+    setCls(vidBox, 'vidbox fault');
+    setCls(aiCard, 'card aicard fault');
+    setText(aiTitle, 'FALHA NO PAVIMENTO DETECTADA');
+    setCls(aiTitle, 'ai-title fault');
+    setCls(aiBar, 'barfill fault');
+    setText(hudState, `FALHA DETECTADA (${probPct}%)`);
+    setCls(hudState, 'pill fault');
     if (!lastFault) playBeep();
   } else {
-    aiB.textContent = `Normal ${probPct}%`;
-    aiB.className = 'b ok';
-    vidBox.className = 'vidbox clean';
-    aiCard.className = 'card aicard clean';
-    aiTitle.textContent = 'Pista normal (sem falha)';
-    aiTitle.className = 'ai-title clean';
-    aiBar.className = 'barfill';
-    hudState.textContent = `PISTA NORMAL (${probPct}%)`;
-    hudState.className = 'pill clean';
+    setText(aiB, `Normal ${probPct}%`);
+    setCls(aiB, 'b ok');
+    setCls(vidBox, 'vidbox clean');
+    setCls(aiCard, 'card aicard clean');
+    setText(aiTitle, 'Pista normal (sem falha)');
+    setCls(aiTitle, 'ai-title clean');
+    setCls(aiBar, 'barfill');
+    setText(hudState, `PISTA NORMAL (${probPct}%)`);
+    setCls(hudState, 'pill clean');
   }
   lastFault = fault;
 }
 
 function startStream(){
   camOk = false;
-  camB.textContent = 'Câm ...';
-  camB.className = 'b err';
+  streamStartMs = Date.now();
+  lastCamFrames = -1;
+  setText(camB, 'Câm ...');
+  setCls(camB, 'b err');
   rawImg.src = `http://${host}:81/stream?t=${Date.now()}`;
 }
 
-rawImg.onload = () => {
-  camOk = true;
-  camB.textContent = 'Câm OK';
-  camB.className = 'b ok';
-};
+function markCamOk(){
+  if (!camOk){ camOk = true; setText(camB, 'Câm OK'); setCls(camB, 'b ok'); }
+}
+
+rawImg.onload = () => { markCamOk(); layoutView(); };
 rawImg.onerror = () => {
   camOk = false;
-  camB.textContent = 'Sem Câm';
-  camB.className = 'b err';
+  setText(camB, 'Sem Câm');
+  setCls(camB, 'b err');
+  setTimeout(startStream, 2000);
 };
 
-function drawFrame(){
-  if (rawImg.naturalWidth > 0 && rawImg.naturalHeight > 0){
-    const sw = rawImg.naturalWidth, sh = rawImg.naturalHeight;
-    const swapDim = (rotDeg === 90 || rotDeg === 270);
-    const dw = swapDim ? sh : sw, dh = swapDim ? sw : sh;
-    if (canvas.width !== dw || canvas.height !== dh){
-      canvas.width = dw; canvas.height = dh;
-    }
-    try {
-      ctx.save();
-      ctx.translate(dw/2, dh/2);
-      ctx.rotate(rotDeg * Math.PI / 180);
-      ctx.drawImage(rawImg, -sw/2, -sh/2);
-      ctx.restore();
-      if (!camOk){ camOk = true; camB.textContent = 'Câm OK'; camB.className = 'b ok'; }
-      fpsTxt.textContent = `${dw}x${dh}`;
-    } catch {}
+// O navegador decodifica e exibe o MJPEG nativamente; rotação feita só por CSS (GPU),
+// sem redesenhar canvas a cada frame. Recalcula o layout apenas quando algo muda.
+function layoutView(){
+  const sw = rawImg.naturalWidth || 320, sh = rawImg.naturalHeight || 240;
+  const swap = (rotDeg % 180) !== 0;
+  const dw = swap ? sh : sw, dh = swap ? sw : sh;
+  const maxW = Math.max(100, vidBox.clientWidth);
+  const maxH = Math.max(120, window.innerHeight * 0.46);
+  const k = Math.min(maxW / dw, maxH / dh);
+  stage.style.width = `${Math.round(dw * k)}px`;
+  stage.style.height = `${Math.round(dh * k)}px`;
+  rawImg.style.width = `${Math.round(sw * k)}px`;
+  rawImg.style.height = `${Math.round(sh * k)}px`;
+  rawImg.style.transform = `translate(-50%,-50%) rotate(${rotDeg}deg)`;
+  setText(fpsTxt, `${dw}x${dh}`);
+}
+
+function checkCam(){
+  const nw = rawImg.naturalWidth, nh = rawImg.naturalHeight;
+  if (nw > 0 && nh > 0){
+    markCamOk();
+    if (nw !== lastNatW || nh !== lastNatH){ lastNatW = nw; lastNatH = nh; layoutView(); }
   }
-  requestAnimationFrame(drawFrame);
+}
+
+// Watchdog: se a ESP32 parar de enviar frames (Wi-Fi oscilou, aba em segundo plano, etc.)
+// reabre o /stream automaticamente em vez de deixar a imagem congelada.
+function watchStream(d){
+  if (typeof d.cam_frames !== 'number' || document.hidden) return;
+  const now = Date.now();
+  if (d.cam_frames !== lastCamFrames){ lastCamFrames = d.cam_frames; lastCamFramesMs = now; return; }
+  if ((now - streamStartMs) > 6000 && (now - lastCamFramesMs) > 4000){
+    setMsg('Vídeo parado — reconectando stream...');
+    startStream();
+  }
 }
 
 function connectWs(){
@@ -286,7 +313,7 @@ function connectWs(){
     ws.onclose = () => { wsB.textContent = 'WS OFF'; wsB.className = 'b err'; setTimeout(connectWs, 1500); };
     ws.onerror = () => { try{ ws.close(); }catch{} };
     ws.onmessage = (ev) => {
-      try { updateAiUi(JSON.parse(ev.data)); } catch {}
+      try { const d = JSON.parse(ev.data); watchStream(d); updateAiUi(d); } catch {}
     };
   } catch { setTimeout(connectWs, 1500); }
 }
@@ -358,7 +385,7 @@ beepBtn.onclick = () => {
   beepBtn.classList.toggle('on', beepOn);
   if (beepOn) playBeep();
 };
-rotBtn.onclick = () => { rotDeg = (rotDeg + 90) % 360; rotBtn.textContent = `Girar: ${rotDeg}°`; };
+rotBtn.onclick = () => { rotDeg = (rotDeg + 90) % 360; rotBtn.textContent = `Girar: ${rotDeg}°`; layoutView(); };
 document.getElementById('recamBtn').onclick = startStream;
 
 function tsName(){
@@ -368,7 +395,19 @@ function tsName(){
 
 function captureBlob(cb){
   if (!camOk){ setMsg('Aguardando vídeo da câmera...'); return; }
-  canvas.toBlob(blob => { if (blob) cb(blob); }, 'image/jpeg', 0.95);
+  // Desenha no canvas só no momento da foto (resolução nativa + rotação atual)
+  const sw = rawImg.naturalWidth, sh = rawImg.naturalHeight;
+  if (!sw || !sh) return;
+  const swap = (rotDeg % 180) !== 0;
+  const dw = swap ? sh : sw, dh = swap ? sw : sh;
+  if (snapCanvas.width !== dw || snapCanvas.height !== dh){ snapCanvas.width = dw; snapCanvas.height = dh; }
+  try {
+    snapCtx.setTransform(1, 0, 0, 1, 0, 0);
+    snapCtx.translate(dw / 2, dh / 2);
+    snapCtx.rotate(rotDeg * Math.PI / 180);
+    snapCtx.drawImage(rawImg, -sw / 2, -sh / 2);
+  } catch { return; }
+  snapCanvas.toBlob(blob => { if (blob) cb(blob); }, 'image/jpeg', 0.95);
 }
 
 function triggerDownload(blob, filename){
@@ -481,10 +520,14 @@ zipBtn.onclick = () => {
   setMsg(`ZIP baixado (${batch.length} fotos): ${fn}`);
 };
 
+layoutView();
 startStream();
 connectWs();
-requestAnimationFrame(drawFrame);
-setInterval(sendMotors, 150);
+setInterval(checkCam, 500);
+window.addEventListener('resize', layoutView);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) startStream(); });
+// Heartbeat de motores só enquanto houver tecla pressionada (parada já é enviada no soltar)
+setInterval(() => { if (keys.w || keys.a || keys.s || keys.d) sendMotors(); }, 150);
 </script>
 </body>
 </html>
